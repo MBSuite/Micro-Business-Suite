@@ -37,10 +37,14 @@ export function validateEnv(): void {
     }
   });
 
-  // JWT secret is CRITICAL — must have at least one of NEXTAUTH_SECRET or AUTH_SECRET
-  const hasJWTSecret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
-  if (!hasJWTSecret) {
+  // JWT secret is CRITICAL — must be strong in production (no placeholders/low entropy)
+  const jwtSecret = process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET;
+  const weakMarkers = ["changeme", "change-me", "dev-secret", "insecure", "placeholder", "your-secret", "example-secret", "your_random_secret"];
+  const weak = !jwtSecret || jwtSecret.length < 32 || weakMarkers.some((m) => jwtSecret.toLowerCase().includes(m)) || new Set(jwtSecret).size < 8;
+  if (!jwtSecret) {
     missing.push("NEXTAUTH_SECRET or AUTH_SECRET");
+  } else if (process.env.NODE_ENV === "production" && weak) {
+    throw new Error("CRITICAL: NEXTAUTH_SECRET/AUTH_SECRET is weak or placeholder. Generate with: openssl rand -base64 32");
   }
 
   if (missing.length > 0) {

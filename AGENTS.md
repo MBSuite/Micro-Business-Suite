@@ -18,6 +18,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Standalone modules currently send the generic `order.paid` event; the Core validator also recognizes `payment.received`. Do not claim that booking, rental, service-contract, pharmacy-stock, inventory-cost, or other domain events are supported until their contracts and end-to-end tests exist.
 - Treat product intent and current code as separate facts. Update README status when a workflow is implemented and tested; do not document scaffold routes as a completed business feature.
 
+## License authority (บังคับ)
+
+- **MBA (Micro-Business-Admin) คือแหล่งความจริงเดียว / ผู้ยืนยัน license.**
+- **MBS (รวม Core) ห้ามออก license เอง** และ **ห้ามต่ออายุ license เอง**; การออก/ต่ออายุ license ต้องทำโดย MBA เท่านั้น
+- **MBS จะไม่สามารถออก license อีกต่อไป:** ปิด UI, ปิด endpoint, ห้ามเซ็น key, ห้าม auto-issue
+- **Core ไม่มีสิทธิ์ออก license อีกต่อไป:** ปิด UI, ปิด endpoint, ห้ามเซ็น key, ห้าม auto-issue — ห้ามเพิ่ม, เปิดกลับ, หรือคงพฤติกรรมออก/ต่ออายุ/auto-issue license ใน Core ทุกกรณี
+- Core ทำได้เฉพาะการตรวจสอบ/consume license ที่ MBA ออกให้เท่านั้น; ห้ามขยาย Core ไปเป็นระบบออก license หรือคัดลอก license logic จาก MBA
+- งานที่แตะ flow license ต้องรักษาขอบเขตนี้และบันทึกการตัดสินใจใน `docs/DECISIONS.md`
+
 ## Owner-designated sample companies
 
 The owner identified these Core database records as sample-company references for ongoing planning and testing:

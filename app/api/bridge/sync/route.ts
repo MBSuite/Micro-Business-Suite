@@ -12,7 +12,7 @@ import {
   validateOrderPaidData,
   ALLOWED_EVENTS,
 } from "@/lib/bridge-sync-validation.mjs";
-import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
+import { hasBridgeServiceToken, resolveBridgeIdentity } from "@/lib/bridge-auth.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +40,20 @@ export async function POST(req: Request) {
 
   let companyId: number;
   if (isService) {
-    if (bodyCompanyId) companyId = bodyCompanyId;
-    else return bad("company_id is required for service sync");
+    const identity = resolveBridgeIdentity(req);
+    if (identity?.ok === false) return bad(identity.error || "Invalid bridge token mapping", 500);
+    if (identity?.ok) {
+      // Tenant-bound token: do NOT trust company_id from payload.
+      if (bodyCompanyId && Number(bodyCompanyId) !== identity.companyId) {
+        return bad("company_id does not match bridge token mapping", 403);
+      }
+      companyId = identity.companyId;
+    } else {
+      // Legacy shared token mode (transition only): requires explicit company_id.
+      // Prefer MBS_BRIDGE_TOKEN_MAP for per-module/per-tenant isolation.
+      if (!bodyCompanyId) return bad("company_id is required for service sync");
+      companyId = bodyCompanyId;
+    }
   } else {
     if (!session?.user?.id) return bad("Unauthorized", 401);
     companyId = await getUserCompanyId(session.user.id);
