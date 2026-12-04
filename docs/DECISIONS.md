@@ -12,6 +12,13 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-04] Type bridge identity mapping as a discriminated result
+- Context: production build type-checking inferred `companyId` from the bridge identity helper as possibly undefined, despite the helper validating successful mappings.
+- Decision: document the helper's success, error, and no-match return shapes with JSDoc so TypeScript narrows `companyId` correctly without changing runtime behavior.
+- Verification: `pnpm run build` and `pnpm exec tsc --noEmit --pretty false` passed; `node --test tests/bridge-auth.test.mjs` passed (2 tests).
+- Impacted files/modules: `lib/bridge-auth.mjs`; `/api/bridge/sync`.
+- Rollback plan: remove the JSDoc return annotation.
+
 ### [2026-11-22] Self-registration is the source of real usability signal
 
 - Context: the owner wants friends to sign up for their own accounts rather than share the owner/OpenCode test identity. Unprompted users will use the product in their own way, which reveals friction that a guided demo cannot.
