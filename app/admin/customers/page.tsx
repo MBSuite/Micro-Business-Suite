@@ -4,10 +4,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
-  Building2, Copy, KeyRound, RefreshCw, PauseCircle, PlayCircle,
+  Building2, Copy, RefreshCw, PauseCircle, PlayCircle,
   History, Plus, Users, CalendarClock, AlertTriangle, TrendingUp, X,
 } from "lucide-react";
-import { LICENSE_PACKAGES, LICENSE_TIERS } from "@/lib/license-packages";
 import { getModuleBrand } from "@/lib/module-logos";
 
 type Customer = {
@@ -53,12 +52,7 @@ type UserRow = {
   created_at: string;
 };
 
-const NEW_KEY_FEATURES = Array.from(
-  new Set(Object.values(LICENSE_PACKAGES).flatMap((p) => p.defaultFeatures))
-);
-
-const ENV_HINT =
-  process.env.NODE_ENV === "development" ? "local" : "production";
+const MBA_ADMIN_URL = process.env.NEXT_PUBLIC_MBA_ADMIN_URL;
 
 function fmtDate(v?: string | null): string {
   if (!v) return "—";
@@ -89,7 +83,6 @@ export default function AdminCustomersPage() {
   const [nowTs, setNowTs] = useState(0);
   const [filter, setFilter] = useState("all");
 
-  const [licenseModal, setLicenseModal] = useState<{ mode: "ISSUE" | "RENEW"; customer?: Customer } | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [details, setDetails] = useState<{ customer: Customer; events: SubscriptionEvent[]; users: UserRow[] } | null>(null);
 
@@ -212,7 +205,7 @@ export default function AdminCustomersPage() {
               <Building2 className="text-indigo-600" /> ลูกค้า & Subscription
             </h1>
             <p className="text-slate-500 text-sm mt-2">
-              Customer & Subscription Console — เฉพาะผู้ดูแลระบบสูงสุด · ออก/ต่อ license key ผ่าน UI
+              Customer & Subscription Console — เฉพาะผู้ดูแลระบบสูงสุด · ดูสถานะ license อย่างเดียว
             </p>
           </div>
           <div className="flex gap-2">
@@ -244,6 +237,18 @@ export default function AdminCustomersPage() {
         {error && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-xl">{error}</div>
         )}
+
+        <div className="bg-indigo-50 border border-indigo-100 text-indigo-800 text-sm font-bold px-4 py-3 rounded-xl">
+          การออก/ต่อ license ย้ายไปจัดการที่ Micro-Business-Admin แล้ว — หน้านี้แสดงสถานะ license แบบอ่านอย่างเดียว
+          {MBA_ADMIN_URL ? (
+            <>
+              {" "}·{" "}
+              <a href={MBA_ADMIN_URL} target="_blank" rel="noreferrer" className="underline">
+                เปิด Micro-Business-Admin
+              </a>
+            </>
+          ) : null}
+        </div>
 
         {/* Filter chips */}
         {!loading && (
@@ -332,15 +337,24 @@ export default function AdminCustomersPage() {
                         <td className="px-4 py-3 text-slate-600 font-bold">{c.user_count}/{c.max_users}</td>
                         <td className="px-4 py-3">
                           {c.license_key ? (
-                            <button
-                              onClick={() => copyKey(c.license_key)}
-                              className="flex items-center gap-2 text-xs font-black text-slate-600 hover:text-indigo-600"
-                            >
-                              <span className="font-mono bg-slate-100 px-2 py-1 rounded-lg">MBS...{c.license_key.slice(-6)}</span>
-                              <Copy size={13} />
-                            </button>
+                            <div className="flex flex-col gap-1">
+                              <button
+                                onClick={() => copyKey(c.license_key)}
+                                className="flex items-center gap-2 text-xs font-black text-slate-600 hover:text-indigo-600 w-fit"
+                              >
+                                <span className="font-mono bg-slate-100 px-2 py-1 rounded-lg">MBS...{c.license_key.slice(-6)}</span>
+                                <Copy size={13} />
+                              </button>
+                              {c.expiry_date && new Date(c.expiry_date).getTime() < nowTs ? (
+                                <span className="text-[10px] font-black text-rose-600">หมดอายุ {fmtDate(c.expiry_date)}</span>
+                              ) : c.expiry_date ? (
+                                <span className="text-[10px] font-black text-slate-400">หมดอายุ {fmtDate(c.expiry_date)}</span>
+                              ) : (
+                                <span className="text-[10px] font-black text-emerald-600">ใช้งานได้ (ไม่มีวันหมดอายุ)</span>
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-xs text-slate-400 font-bold">รอออก key</span>
+                            <span className="text-xs text-slate-400 font-bold">ยังไม่มี license</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-xs font-bold text-slate-500">
@@ -352,12 +366,6 @@ export default function AdminCustomersPage() {
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex gap-2 flex-wrap">
-                            <button
-                              onClick={() => setLicenseModal({ mode: c.license_key ? "RENEW" : "ISSUE", customer: c })}
-                              className={`h-9 px-3 rounded-lg text-xs font-black flex items-center gap-1.5 ${c.license_key ? "bg-amber-50 text-amber-700 hover:bg-amber-100" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
-                            >
-                              <KeyRound size={13} /> {c.license_key ? "ต่ออายุ" : "ออก key"}
-                            </button>
                             <button
                               onClick={() => onToggleSuspend(c)}
                               disabled={saving}
@@ -383,17 +391,6 @@ export default function AdminCustomersPage() {
         )}
       </div>
 
-      {licenseModal && (
-        <LicenseModal
-          customer={licenseModal.customer}
-          mode={licenseModal.mode}
-          onClose={() => setLicenseModal(null)}
-          onSaved={async () => { setLicenseModal(null); await load(); }}
-          setBusy={(b: boolean) => setSaving(b)}
-          setError={(e: string) => setError(e)}
-        />
-      )}
-
       {detailId !== null && (
         <DetailModal
           customer={details?.customer || null}
@@ -416,187 +413,6 @@ function SummaryCard({ icon, label, value, danger }: { icon: React.ReactNode; la
         {icon} {label}
       </div>
       <div className={`text-2xl font-black mt-2 tracking-tight ${danger ? "text-rose-600" : "text-slate-900"}`}>{value}</div>
-    </div>
-  );
-}
-
-// ============  Modal: ออก/ต่อ license key ============
-function LicenseModal({ customer, mode, onClose, onSaved, setBusy, setError }: {
-  customer: Customer | undefined;
-  mode: "ISSUE" | "RENEW";
-  onClose: () => void;
-  onSaved: () => Promise<void>;
-  setBusy: (b: boolean) => void;
-  setError: (e: string) => void;
-}) {
-  const [m, setM] = useState("subscription");
-  const [tier, setTier] = useState<string>(() => {
-    if (customer && String(customer.plan_type).toUpperCase() !== "TRIAL") return String(customer.plan_type).toUpperCase();
-    return "PROFESSIONAL";
-  });
-  const [expires, setExpires] = useState(() => {
-    const d = new Date(); d.setMonth(d.getMonth() + 1);
-    return d.toISOString().slice(0, 10);
-  });
-  const [maxUsers, setMaxUsers] = useState("3");
-  const [maxTx, setMaxTx] = useState("500");
-  const [price, setPrice] = useState(customer ? String(Number(customer.price_amount || 0)) : "0");
-  const [licensee, setLicensee] = useState(customer?.customer_email || customer?.customer_name || "");
-  const [notes, setNotes] = useState("");
-  const [features, setFeatures] = useState<string[]>(LICENSE_PACKAGES.PROFESSIONAL.defaultFeatures);
-  const [busy, setBusyLocal] = useState(false);
-  const [resultKey, setResultKey] = useState("");
-
-  const handleTierChange = (t: string) => {
-    setTier(t);
-    if (t !== "custom") {
-      const p = LICENSE_PACKAGES[t as keyof typeof LICENSE_PACKAGES];
-      if (p) {
-        setFeatures([...p.defaultFeatures]);
-        setMaxUsers(String(p.defaultMaxUsers));
-        setMaxTx(String(p.defaultMaxTransactionsPerMonth));
-      }
-    }
-  };
-
-  const toggleFeature = (f: string) => {
-    setFeatures((prev) => (prev.includes(f) ? prev.filter((x) => x !== f) : [...prev, f]));
-  };
-
-  const submit = async () => {
-    if (busy) return;
-    if (m === "subscription" && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) {
-      setError("ระบุวันที่หมดอายุในรูปแบบ YYYY-MM-DD"); return;
-    }
-    setBusyLocal(true); setBusy(true); setError(""); setResultKey("");
-    try {
-      const res = await fetch(`/api/admin/customers/${customer?.id}/license`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: mode,
-          mode: m,
-          license_type: tier === "custom" ? "PROFESSIONAL" : tier,
-          expires: m === "subscription" ? expires : undefined,
-          max_users: parseInt(maxUsers, 10) || 1,
-          max_transactions: parseInt(maxTx, 10) || 1,
-          features,
-          licensee,
-          price_amount: parseFloat(price) || 0,
-          notes,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "ออก key ไม่สำเร็จ");
-      setResultKey(data.license_key);
-    } catch (e: any) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyLocal(false); setBusy(false);
-    }
-  };
-
-  const copyResult = async () => {
-    if (!resultKey) return;
-    try { await navigator.clipboard.writeText(resultKey); alert("คัดลอก license key แล้ว"); }
-    catch { prompt("คัดลอก license key:", resultKey); }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[200] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-8">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <div>
-            <h2 className="text-lg font-black text-slate-900">{mode === "RENEW" ? "ต่ออายุ license" : "ออก license key"}</h2>
-            <p className="text-xs text-slate-400 font-bold">{customer?.name} · ออกผ่าน UI แทน CLI</p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl"><X size={18} /></button>
-        </div>
-
-        {resultKey ? (
-          <div className="p-6 space-y-4">
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm font-black text-emerald-700">
-              ออก license สำเร็จ — คัดลอก key ไปส่งให้ลูกค้าได้เลย
-            </div>
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-              <div className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">License Key (เต็ม)</div>
-              <div className="font-mono text-xs break-all text-slate-800">{resultKey}</div>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={copyResult} className="h-11 flex-1 rounded-xl bg-indigo-600 text-white text-sm font-black flex items-center justify-center gap-2">
-                <Copy size={16} /> คัดลอก key
-              </button>
-              <button onClick={onSaved} className="h-11 px-6 rounded-xl bg-slate-100 text-slate-700 text-sm font-black">
-                เสร็จสิ้น
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Field label="โหมด license">
-                <select value={m} onChange={(e) => setM(e.target.value)} className="input">
-                  <option value="subscription">Subscription (รายเดือน/รายปี)</option>
-                  <option value="perpetual">Perpetual (ถาวร)</option>
-                </select>
-              </Field>
-              <Field label="แผน (tier)">
-                <select value={tier} onChange={(e) => handleTierChange(e.target.value)} className="input">
-                  {LICENSE_TIERS.filter((t) => t !== "TRIAL").map((t) => (
-                    <option key={t} value={t}>{LICENSE_PACKAGES[t].label} — {LICENSE_PACKAGES[t].defaultMaxUsers} user</option>
-                  ))}
-                  <option value="custom">กำหนดเอง (+ปรับฟีเจอร์/จำนวน)</option>
-                </select>
-              </Field>
-              {m === "subscription" && (
-                <Field label="หมดอายุ (YYYY-MM-DD)">
-                  <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} className="input" required />
-                </Field>
-              )}
-              <Field label="ราคา (ต่อเดือน, THB)">
-                <input type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className="input" />
-              </Field>
-              <Field label="จำนวนผู้ใช้สูงสุด">
-                <input type="number" min="1" value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} className="input" />
-              </Field>
-              <Field label="จำนวนธุรกรรม/เดือน">
-                <input type="number" min="1" value={maxTx} onChange={(e) => setMaxTx(e.target.value)} className="input" />
-              </Field>
-              <Field label="ผู้ถือ license (licensee / email)">
-                <input type="text" value={licensee} onChange={(e) => setLicensee(e.target.value)} className="input" />
-              </Field>
-              <Field label="หมายเหตุ">
-                <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="เช่น เก็บเงินแล้ว เดือนแรก" className="input" />
-              </Field>
-            </div>
-
-            <div>
-              <div className="text-xs font-black text-slate-400 uppercase tracking-widest mb-2">ฟีเจอร์ที่เปิดให้ (ตามแผน {tier})</div>
-              <div className="flex flex-wrap gap-2">
-                {NEW_KEY_FEATURES.map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => toggleFeature(f)}
-                    className={`h-9 px-3 rounded-full text-xs font-black border transition-all ${features.includes(f) ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-500 border-slate-200"}`}
-                  >
-                    {f}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button onClick={onClose} className="h-11 px-6 rounded-xl bg-slate-100 text-slate-700 text-sm font-black">ยกเลิก</button>
-              <button onClick={submit} disabled={busy} className="h-11 flex-1 rounded-xl bg-emerald-600 text-white text-sm font-black flex items-center justify-center gap-2 disabled:opacity-50">
-                <KeyRound size={16} /> {busy ? "กำลังออก key..." : mode === "RENEW" ? "ต่ออายุ (ออก key ใหม่)" : "ออก license key"}
-              </button>
-            </div>
-            <div className="text-[10px] text-slate-400 font-bold">
-              โหมดใช้งานจริง: {ENV_HINT} · key ถูก sign ด้วย LICENSE_SALT เดียวกับ session ของเว็บ
-            </div>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -754,15 +570,6 @@ function BusinessTypeControl({ customer, onReload }: { customer: Customer; onRel
       </div>
       <div className="text-[10px] text-slate-400">ปัจจุบัน: {customer.business_type || "general"} — เปลี่ยนแล้วระบบจะติดตั้ง plugin pack ที่ตรงให้อัตโนมัติ</div>
     </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-xs font-black text-slate-400 uppercase tracking-widest">{label}</span>
-      <div className="mt-1.5">{children}</div>
-    </label>
   );
 }
 

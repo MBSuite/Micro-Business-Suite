@@ -25,24 +25,15 @@ test("Admin license bridge ปฏิเสธเมื่อยังไม่�
   assert.match(route, /Unauthorized/);
 });
 
-test("License logic ยังอยู่ใน Core — bridge เรียก lib/license.ts ไม่ copy algorithm", () => {
+test("Core ไม่มีสิทธิ์เซ็น license — VERIFY เท่านั้น ISSUE/RENEW/REVOKE ตอบ 410", () => {
   assert.match(route, /from "@\/lib\/license"/);
-  assert.match(route, /createLicenseKey\(/);
   assert.match(route, /verifyLicenseKey\(/);
   assert.match(route, /getSigningSalt\(/);
   assert.doesNotMatch(route, /createHmac|timingSafeEqual/);
-});
-
-test("bridge รองรับ ISSUE/RENEW/REVOKE/VERIFY และมี dry_run สำหรับทดสอบไม่เขียน DB", () => {
-  for (const action of ["ISSUE", "RENEW", "REVOKE", "VERIFY"]) {
-    assert.ok(route.includes(`"${action}"`), `ต้องรองรับ ${action}`);
+  assert.doesNotMatch(route, /createLicenseKey\(/);
+  assert.match(route, /LICENSE_AUTHORITY_MBA/);
+  assert.match(route, /status:\s*410/);
+  for (const action of ["ISSUE", "RENEW", "REVOKE"]) {
+    assert.ok(route.includes(`"${action}"`), `ต้องยังรู้จัก action ${action} เพื่อปฏิเสธ`);
   }
-  assert.match(route, /dryRun\s*=\s*body\.dry_run\s*===\s*true/);
-  assert.match(route, /if \(!dryRun\)/);
-});
-
-test("REVOKE ล้าง license_key และตั้งสถานะ Revoked (ไม่ทิ้ง key เก่าให้จำหน่ายต่อ)", () => {
-  assert.match(route, /license_key = NULL/);
-  assert.match(route, /subscription_status = 'Revoked'/);
-  assert.match(route, /'REVOKE'/);
 });

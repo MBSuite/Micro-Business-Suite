@@ -19,7 +19,7 @@
   - ลงทะเบียนใน `scripts/bootstrap-init-db.mjs` (`FILES`) แล้ว
 - ✅ เสร็จแล้ว: `"AUDIT"` ใน `lib/license.ts` (type + `LICENSE_TYPES` + `is_audit?` + validation กัน `is_audit=true` บน tier อื่น) และ `lib/license-packages.ts` (tier matrix 5/2000 + `audit_mode` + `isAudit` flag) — ตรวจด้วย `tsc --noEmit` + 12 กรณี behavioral test ผ่าน
 - ยังค้าง: ปรับ admin license route ให้บังคับ superadmin + เซ็ต `is_audit: true` ใน payload ตอนออก AUDIT (ตอนนี้ payload ยังไม่มี field นี้ → ต้องทำก่อนบังคับกฎ reverse `AUDIT ⇒ is_audit=true`), ออก subscription license ตอน signup ตรงผ่าน Bridge, หน้า UI ในแอพ admin
-- หมายเหตุ `KNOWN_FEATURES`: มี `export const KNOWN_FEATURES` ใน `lib/license-packages.ts` (whitelist 7 ฟีเจอร์ รวม `audit_mode`) สำหรับฝั่ง Admin app; ส่วน `app/api/admin/customers/[id]/license/route.ts` ยัง derive รายการของตัวเองจาก `Object.values(LICENSE_PACKAGES).flatMap(p => p.defaultFeatures)` ตาม `LICENSE_STANDARD.md` §8.3 → `audit_mode` เข้ารวมโดยอัตโนมัติ (ทดสอบแล้ว) — whitelist ใหม่ไม่รวม `multi_company`/`api_access`/`custom_branding` ถ้า Admin app เปลี่ยนไป import ต้องขยายรายการด้วย
+- หมายเหตุ `KNOWN_FEATURES`: มี `export const KNOWN_FEATURES` ใน `lib/license-packages.ts` (whitelist 7 ฟีเจอร์ รวม `audit_mode`) สำหรับฝั่ง Admin app; ~~`app/api/admin/customers/[id]/license/route.ts` derive รายการเอง~~ — **route นี้ถูกปิดแล้ว 2026-12-10** (ตอบ 410 `LICENSE_AUTHORITY_MBA`; การออก AUDIT license ทำที่ MBA) — whitelist ใหม่ไม่รวม `multi_company`/`api_access`/`custom_branding` ถ้า Admin app เปลี่ยนไป import ต้องขยายรายการด้วย
 - **Production:** ต้อง backup + อนุมัติจากพี่ฆังก่อนรัน migration เสมอ (ดู `MODULE_MIGRATION_RUNBOOK.md`)
 
 ## ✅ Implemented (rounds 1-3, 2026-11-05)

@@ -45,10 +45,6 @@ function getSigningSalt(): string {
   return salt;
 }
 
-function base64UrlEncode(input: Buffer | string): string {
-  return Buffer.from(input).toString("base64url");
-}
-
 function base64UrlDecode(input: string): Buffer {
   return Buffer.from(input, "base64url");
 }
@@ -70,13 +66,6 @@ function nowIso(): string {
 
 function isExpired(expiresAt: string): boolean {
   return new Date(expiresAt).getTime() < Date.now();
-}
-
-// Build a signed license key from a payload and salt (used by scripts/issue-license.mjs)
-export function createLicenseKey(payload: LicensePayload, salt: string): string {
-  const payloadB64 = base64UrlEncode(JSON.stringify(payload));
-  const sig = hmacSignature(payloadB64, salt);
-  return `${KEY_VERSION}.${payloadB64}.${sig}`;
 }
 
 // Parse a license key into its payload (signature NOT verified here)
@@ -208,7 +197,7 @@ export function requireActiveLicense(): LicensePayload {
   if (!result.valid || !result.payload) {
     throw new Error(
       `License check failed: ${result.error}. ` +
-      "Run scripts/issue-license.mjs to issue a key and set it as MBS_LICENSE_KEY."
+      "ออก license ใหม่ต้องทำผ่าน Micro-Business-Admin (MBA) — Core ไม่มีสิทธิ์เซ็น key"
     );
   }
   return result.payload;

@@ -30,7 +30,7 @@
 | **ภาษี** | **RD-Ready** (e-Tax Invoice / WHT ผ่าน `lib/rd-api.ts`) + Template `.txt` ภ.พ.30 / ภ.ง.ด.53 | eTAX Invoice (AccCloud) / e-Tax Invoice by Time Stamp (FlowAccount) — แต่ไม่กล่าวถึง RD API Integration ชัดเจน |
 | **คลาวด์ & อัตโนมัติ** | **Google-First:** Auto-backup DB → Drive (ทุกวัน 02:00), Sheets Dashboard (02:05), Calendar เตือน, ปุ่มสรุปยอดส่ง Drive | Cloud Backup (AccCloud) — แต่ไม่มีการเชื่อมต่อ Google Drive / Sheets / Calendar อัตโนมัติแบบ MBS |
 | **โมดูล** | เปิด-ปิดได้ (`NEXT_PUBLIC_MODULE_*` / `/admin/modules`) — Customizable ต่อธุรกิจ | ระบบแยกเป็น 10+ ระบบ แต่ไม่ระบุว่าเปิด-ปิดโมดูลได้หรือไม่ |
-| **ใบอนุญาต** | **Perpetual** (ขายขาด) หรือ **Subscription** (เช่า) — มี `scripts/issue-license.mjs` | ไม่มี Perpetual License — เป็น SaaS/Subscription หรือคิดตาม User รายปี + ค่าติดตั้งครั้งเดียว |
+| **ใบอนุญาต** | **Perpetual** (ขายขาด) หรือ **Subscription** (เช่า) — ออก license ที่ Micro-Business-Admin (MBA) | ไม่มี Perpetual License — เป็น SaaS/Subscription หรือคิดตาม User รายปี + ค่าติดตั้งครั้งเดียว |
 | **การติดตั้ง** | Docker (`docker compose up -d --build`) — ขายขาดได้, Lock ด้วย `LICENSE_KEY` | วางระบบผ่านทีมงาน (AccCloud) / Self-service (FlowAccount) |
 | **รายงาน** | P&L + VAT Summary + WHT Summary + AI Audit Report | รายงานปรับแต่ง Template (AccCloud) / Real-time Dashboard (FlowAccount) |
 | **การขาย** | Docker + License Key — ขายเป็น "ผลิตภัณฑ์" ที่ลูกค้าติดตั้งเองได้ | บริการวางระบบ + Support (AccCloud) / Self-service SaaS (FlowAccount) |

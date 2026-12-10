@@ -1,62 +1,53 @@
-# Bridge: Admin License (Core ← micro-admin) — 2026-11-21
+# Bridge: Admin License (Core ← micro-admin)
 
-## 1. วัตถุประสงค์
-ให้ micro-admin สั่งออก/ต่ออายุ/ระงับ/ตรวจ license ได้ **โดยไม่ copy license logic และไม่ cross-database** ตาม `LICENSE_STANDARD.md` N1/N7
+> **อัปเดต 2026-12-10 (TASK-CORE-001):** license authority ย้ายไป **Micro-Business-Admin (MBA)** ทั้งหมดตาม `LICENSE_STANDARD.md` N1 (นโยบาย 2026-11-25)
+> — endpoint นี้เหลือ `VERIFY` อย่างเดียว; `ISSUE`/`RENEW`/`REVOKE` ตอบ `410` + `code: LICENSE_AUTHORITY_MBA`
+> บันทึกเดิมของ flow ISSUE/RENEW/REVOKE (E2E 2026-11-21) เก็บไว้ด้านล่างเพื่ออ้างอิง แต่ **ไม่ใช่พฤติกรรมปัจจุบัน**
 
-- logic ทั้งหมดอยู่ที่ Core (`lib/license.ts`, `lib/license-packages.ts`)
-- micro-admin ส่งเฉพาะ payload ที่ validate แล้ว → Core เป็นคนเซ็น key + เขียน `companies` / `subscription_events`
-- endpoint ใหม่: `POST /api/bridge/admin-license` (ไฟล์ `app/api/bridge/admin-license/route.ts`)
+## 1. สถานะปัจจุบัน
 
-## 2. Authentication (fail closed)
-- ใช้ `MBS_ADMIN_LICENSE_TOKEN` (token **ใหม่เฉพาะงานนี้**) ผ่าน `Authorization: Bearer <token>`
+- logic verify อยู่ที่ Core (`lib/license.ts` — verify-only, ไม่มี `createLicenseKey` แล้ว)
+- endpoint: `POST /api/bridge/admin-license` (ไฟล์ `app/api/bridge/admin-license/route.ts`)
+- รองรับ `VERIFY` เท่านั้น — ตรวจ key `MBS.<payload>.<hmac>` ด้วย `LICENSE_SALT` ของ Core
+
+## 2. Authentication (fail closed — คงเดิม)
+
+- ใช้ `MBS_ADMIN_LICENSE_TOKEN` (token เฉพาะงานนี้) ผ่าน `Authorization: Bearer <token>`
 - ตรวจด้วย `hasBridgeServiceToken()` (constant-time compare)
 - **ห้ามใช้ `MBS_BRIDGE_TOKEN` ซ้ำ** (token นั้นเป็นของ Core ↔ 6 modules)
 - ถ้าไม่ได้ตั้ง token → ตอบ **503** ทันที; token ผิด → **401**
-- ตั้งค่าใน `.env.example` ของทั้ง Core และ micro-admin (ชื่อตัวแปรอย่างเดียว ห้าม commit ค่าจริง)
 
 ## 3. Actions
 
-| action | ผล | เขียน DB |
+| action | ผล | สถานะ |
 |---|---|---|
-| `ISSUE` | สร้าง license key ใหม่ + อัปเดต `companies` + `INSERT subscription_events` | ✅ |
-| `RENEW` | เหมือน ISSUE แต่ action ในประวัติเป็น `RENEW` | ✅ |
-| `REVOKE` | ล้าง `license_key`, ตั้ง `subscription_status='Revoked'`, `expiry_date=CURRENT_DATE` + บันทึก event | ✅ |
-| `VERIFY` | เรียก `verifyLicenseKey(key, getSigningSalt())` คืน `valid/payload/error` | ❌ อ่านอย่างเดียว |
+| `VERIFY` | เรียก `verifyLicenseKey(key, getSigningSalt())` คืน `valid/payload/error` | ✅ ใช้งานได้ |
+| `ISSUE` | — | ❌ `410 LICENSE_AUTHORITY_MBA` (ย้ายไป MBA) |
+| `RENEW` | — | ❌ `410 LICENSE_AUTHORITY_MBA` (ย้ายไป MBA) |
+| `REVOKE` | — | ❌ `410 LICENSE_AUTHORITY_MBA` (ย้ายไป MBA) |
 
-### หมายเหตุ REVOKE
-`LICENSE_STANDARD.md` เดิมไม่มี semantics ของ revoke — การตัดสินใจที่นี่:
-- offline key ที่เซ็นแล้ว **เพิกถอนจากระยะไกลไม่ได้** → ต้องลบ key ออกจาก `companies` และตั้งสถานะ `Revoked` แล้วให้การตรวจแบบ online เป็นความจริง
-- key เก่ายังถูกเก็บไว้ใน `subscription_events.license_key` เพื่อ audit
+## 4. ตัวอย่างเรียก VERIFY
 
-### `dry_run`
-- `dry_run: true` → ตรวจทุกอย่าง + สร้าง key จริง แต่ **ข้าม UPDATE/INSERT ทั้งคู่** (ใช้ทดสอบ integration โดยไม่แตะข้อมูล)
-- ยังต้องมี token เหมือนเดิม → ไม่ใช่ช่องโหว่ (token holder สามารถเรียก action จริงได้อยู่แล้ว)
-
-## 4. ตัวอย่างเรียก (dry run — ปลอดภัย ไม่เขียน DB)
 ```bash
 curl -sS -X POST http://localhost:3001/api/bridge/admin-license \
   -H "Authorization: Bearer $MBS_ADMIN_LICENSE_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"action":"ISSUE","companyId":1,"mode":"subscription","license_type":"PROFESSIONAL","expires":"2027-12-31","dry_run":true}'
+  -d '{"action":"VERIFY","key":"MBS.<payload>.<sig>"}'
 ```
 
-## 5. สิทธิ์ (บังคับที่ micro-admin ก่อนส่ง bridge)
-Core ไม่รู้ role ของ micro-admin → micro-admin เป็นคนบังคับอีกชั้น:
-- `ISSUE` ต้องมี `licenses.issue`
-- tier `AUDIT` ต้องมี `licenses.issue_audit` (superadmin only)
-- `RENEW` ต้องมี `licenses.renew`
-- `REVOKE` ต้องมี `licenses.revoke`
-- `VERIFY` ต้องมี `licenses.verify`
+---
 
-`created_by` ที่ส่งมาคือ user id จากตาราง `users` เดียวกัน (FK ของ `subscription_events` ยังใช้ได้)
+## ภาคผนวก: บันทึกเดิม (2026-11-21 — flow ที่ถูกปิดแล้ว)
 
-## 6. สถานะการทดสอบ
+เอกสารต้นฉบับระบุว่า micro-admin สั่งออก/ต่ออายุ/ระงับ/ตรวจ license ผ่าน bridge นี้
+โดย Core เป็นคนเซ็น key + เขียน `companies` / `subscription_events`
+— การออก/ต่อ/ระงับทั้งหมดย้ายไป MBA แล้ว; guard `pnpm check:license-authority`
+จะ exit 1 หากมี `createLicenseKey` กลับมาใน Core
+
+### สถานะการทดสอบเดิม (ก่อนปิด)
+
 - `npx tsc --noEmit` ✅ · `npx eslint app/api/bridge/admin-license/route.ts` ✅
-- `npm test` ✅ (รวม `tests/admin-license-bridge.test.mjs` 5 tests)
+- `npm test` ✅ (รวม `tests/admin-license-bridge.test.mjs`)
 - integration dry-run กับ Neon: ดูบันทึกใน micro-admin `docs/IMPACT-license-write-core-bridge.md`
-- **✅ E2E เขียนจริงผ่านแล้ว (2026-11-21, ได้รับอนุมัติจากพี่ฆัง):** เรียกจาก micro-admin API (session จริง) → bridge → Neon
-  - `ISSUE` (company 12, perpetual, PROFESSIONAL) → 200 `dry_run:false`, key 512 ตัว, `UPDATE companies` + `INSERT subscription_events(action='ISSUE')` สำเร็จ
-  - `VERIFY` key ที่เขียนลง DB → `valid:true`, payload ตรงกับที่ออก
-  - `REVOKE` → 200 `dry_run:false`, `license_key=NULL`, `subscription_status='Revoked'`, `expiry_date=CURRENT_DATE`, event `REVOKE` เพิ่ม (รวม 2 event)
-  - `RENEW` ใช้บล็อก `if (!dryRun)` ตัวเดียวกับ ISSUE (ต่างแค่ค่าที่ใส่ `action`) → ครอบคลุมโดยการทดสอบ ISSUE, แต่ไม่ได้รันแยก
-  - สำรอง state เดิมไว้ที่ `/tmp/opencode/license-e2e-backup-company12.json` (company 12 ตอนนี้เหลือสถานะ `Revoked`)
+- **E2E เขียนจริงผ่านแล้ว (2026-11-21, ได้รับอนุมัติจากพี่ฆัง):** `ISSUE`/`VERIFY`/`REVOKE` ผ่าน bridge → Neon สำเร็จ
+  - company 12 ตอนนั้นเหลือสถานะ `Revoked`; backup state เดิมที่ `/tmp/opencode/license-e2e-backup-company12.json`

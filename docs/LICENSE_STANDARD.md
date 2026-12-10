@@ -4,10 +4,10 @@
 | --- | --- |
 | Status | **Authoritative** — ทุก module ต้องปฏิบัติตาม ห้ามตีความใหม่ |
 | Owner | พี่ฆัง (owner) · ดูแลโดย OpenCode |
-| ที่อยู่ | ไฟล์นี้ = `/home/neon13/workspace/services/next/00-MAIN-WEB/Micro-Business-Suite/docs/LICENSE_STANDARD.md` |
+| ที่อยู่ | ไฟล์นี้ = `/home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md` |
 | ใช้กับ | `Micro-Business-Suite` (Core) + 7 modules: `Service`, `Retail`, `Rental`, `Pharmacy`, `Hotel`, `FNB`, `Contracts` |
 | อ้างอิงรายละเอียด | `../Micro-Business-Admin/docs/PRD-user-license-management.md` |
-| อัปเดตล่าสุด | 2026-11-21 |
+| อัปเดตล่าสุด | 2026-12-10 (N1 เปลี่ยน 2026-11-25 — license authority ย้ายไป MBA) |
 
 ---
 
@@ -24,7 +24,7 @@
 
 | # | กฎ |
 | --- | --- |
-| N1 | **Logic ออก/verify license อยู่ที่ Core เท่านั้น** (`lib/license.ts`) — module **ห้าม copy** ไปใส่ใน repo ตัวเอง |
+| N1 | **MBA (Micro-Business-Admin) คือ license authority เพียงผู้เดียว** — เป็นผู้ออก/ต่อ/ระงับ license ทั้งหมด (มีผลนโยบาย 2026-11-25, บังคับใช้จริง 2026-12-10) · **Core และทุก module ห้ามออก/ต่อ license เอง**: ปิด UI, ปิด endpoint, ห้ามเซ็น key (`createLicenseKey`), ห้าม auto-issue · Core ทำได้เฉพาะ **ตรวจสอบ/consume** key ที่ MBA ออก (verify ด้วย `LICENSE_SALT` + format `MBS.<payload>.<hmac>` เดิม — key เก่ายังใช้ได้ ไม่ต้องออกใหม่) |
 | N2 | ทุก module ที่สมัครตรงต้องได้ **subscription license ทันที** — ไม่มี license = ขายไม่ได้ |
 | N3 | `AUDIT` เป็น license **ประเภทแยก** สำหรับ audit-test user — ห้ามใช้ `TRIAL`/`PROFESSIONAL` แทน |
 | N4 | `AUDIT` ออกได้เฉพาะ **superadmin** เท่านั้น; ตั้ง `companies.is_audit = true`; บันทึก `subscription_events` |
@@ -45,7 +45,7 @@ MBS.<base64url(payload)>.<base64url(HMAC-SHA256(payloadB64, LICENSE_SALT))>
 
 - verify แบบ offline ด้วย `LICENSE_SALT`, เปรียบเทียบด้วย `timingSafeEqual`
 - `product = "micro-business-suite"` เสมอ
-- Implementation เดียว: `Micro-Business-Suite/lib/license.ts` (`createLicenseKey`, `verifyLicenseKey`, `validateLicensePayload`)
+- Implementation ฝั่ง verify: `Micro-Business-Suite/lib/license.ts` (`verifyLicenseKey`, `validateLicensePayload`, `parseLicenseKey`) — **ไม่มี `createLicenseKey` แล้ว**; ตัวเซ็นอยู่ที่ MBA เท่านั้น
 
 ### Payload (required ทั้งหมด ยกเว้น `expires_at`)
 
@@ -81,7 +81,7 @@ Migration: `migrations/mbs_core_add_audit_license.sql` (ลงทะเบีย
 
 - [ ] อ่าน `LICENSE_STANDARD.md` นี้ก่อนเริ่มงาน
 - [ ] ตรวจว่า repo มีชั้น license enforcement เองไหม → ถ้ามี ให้ถอดออก ใช้ Core เป็นแหล่งเดียว (เก็บได้แค่ env `MBS_LICENSE_KEY` placeholder)
-- [ ] Registration flow: สมัครตรง → เรียก Core ออก `STANDARD`/subscription ผ่าน Bridge (async/outbox, ไม่ block)
+- [ ] Registration flow: สมัครตรง → ให้ **MBA** ออก `STANDARD`/subscription (Core/module ไม่ออกเอง; เรียกผ่าน Bridge `VERIFY` ได้เฉพาะตรวจ key)
 - [ ] UI แสดงสถานะ license + วันหมดอายุ + badge `AUDIT` ถ้าเป็น audit user
 - [ ] `.env.example` มีแค่ placeholder — ค่าจริงอยู่ใน `.env` (gitignored)
 - [ ] Migration ใหม่ของ module ใช้ prefix `mbs_<module>_<what>` และตาม `docs/MODULE_MIGRATION_RUNBOOK.md`
@@ -101,16 +101,19 @@ Migration: `migrations/mbs_core_add_audit_license.sql` (ลงทะเบีย
 ```bash
 # ตรวจว่าทุก repo อ้าง standard เดียวกัน
 grep -rn "LICENSE_STANDARD.md" \
-  /home/neon13/workspace/services/next/00-MAIN-WEB/Micro-Business-*/AGENTS.md \
-  /home/neon13/workspace/services/next/00-MAIN-WEB/Micro-Business-*/README.md
+  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/AGENTS.md \
+  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/README.md
 
-# ตรวจว่าไม่มี module ไหน copy license logic ไปเอง
+# ตรวจว่าไม่มี repo ไหน (ยกเว้น MBA) copy license logic / ตัวเซ็น key ไปเอง
 grep -rln "createLicenseKey\|verifyLicenseKey\|LICENSE_PACKAGES" \
-  /home/neon13/workspace/services/next/00-MAIN-WEB/Micro-Business-*/lib \
-  --include='*.ts' | grep -v Micro-Business-Suite
+  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/lib \
+  --include='*.ts' | grep -v -e Micro-Business-Suite -e Micro-Business-Admin
+
+# Core ต้องไม่มีการเซ็น key เหลืออยู่
+cd /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite && pnpm check:license-authority
 ```
 
-ผลที่คาด: บรรทัดแรกเจอ pointer ในทุก repo; บรรทัดที่สอง **ไม่มีผลลัพธ์** (ยกเว้น Core)
+ผลที่คาด: บรรทัดแรกเจอ pointer ในทุก repo; บรรทัดที่สอง **ไม่มีผลลัพธ์** (ยกเว้น Core verify-only และ MBA authority); guard exit 0
 
 ---
 

@@ -12,6 +12,23 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-10] ปิดการออก/ต่อ license ฝั่ง Core — license authority = MBA เพียงผู้เดียว (TASK-CORE-001)
+
+- Context: นโยบาย 2026-11-25 กำหนดให้ MBA (Micro-Business-Admin) เป็นแหล่งความจริงเดียวของ license แต่ Core ยังออก/ต่อ key ได้จริงผ่าน 3 ช่องทาง: `POST /api/admin/customers/[id]/license`, `POST /api/bridge/admin-license` (ISSUE/RENEW/REVOKE), UI modal ใน `/admin/customers` และ CLI `scripts/issue-license*.mjs` — ขัดนโยบายและเสี่ยง key ซ้ำซ้อน/งานชนกัน
+- Decision: ปิดการเซ็น key ใน Core ทั้งหมดตามคำสั่งเจ้าของ ("ให้ MBA จัดการเรื่อง Key ทั้งหมด" + "ปิดฝั่ง core ตามเอกสาร"):
+  1. `app/api/admin/customers/[id]/license/route.ts` → POST ตอบ `410` + `code: LICENSE_AUTHORITY_MBA` เสมอ (หลัง auth/superadmin check)
+  2. `app/api/bridge/admin-license/route.ts` → เหลือ `VERIFY` อย่างเดียว; `ISSUE`/`RENEW`/`REVOKE` ตอบ `410` + code เดียวกัน; คง `MBS_ADMIN_LICENSE_TOKEN` + `proxy.ts` ไว้สำหรับ VERIFY
+  3. `lib/license.ts` → ลบ `createLicenseKey` ออก public API; คง verify functions ทั้งหมด (key format `MBS.<payload>.<hmac>` เดิม — key ที่ MBA/core เก่าออกยัง verify ได้)
+  4. UI `/admin/customers` → เอา modal ออก/ต่อ key ออก; แสดงสถานะ license แบบอ่านอย่างเดียว + ข้อความชี้ไป MBA (ลิงก์ผ่าน `NEXT_PUBLIC_MBA_ADMIN_URL` ถ้าตั้งไว้)
+  5. CLI `scripts/issue-license*.mjs` + `pnpm license:issue`/`license:quick` → ย้ายไป `_archives/license-cli/` (หลักฐานเท่านั้น ห้ามรัน)
+  6. เพิ่ม guard `scripts/guard-no-license-signing.mjs` (`pnpm check:license-authority`) — exit 1 ถ้าพบ `createLicenseKey` หรือ `createHmac` ที่ผูกกับ license นอก `lib/license.ts`
+- Alternatives considered: ลบ endpoint ทิ้งเลย (rejected: flow เก่าจะได้ 404 ที่ไม่สื่อเหตุผล; 410 + code บอกทางย้ายชัดเจนและทดสอบง่าย); เก็บ CLI ไว้ใน scripts/ (rejected: guard จะจับ createHmac และเสี่ยงถูกเรียกใช้ผิด)
+- Why this was chosen: MBA ออก/ต่อ license ด้วยโค้ดของตัวเองครบวงจรอยู่แล้ว (ไม่พึ่ง Core bridge จริง — `MBA/lib/bridge-client.ts` เป็นโค้ดค้าง ไม่มี import ใน app/) จึงปิดฝั่ง Core ได้โดยไม่ทำให้การออก key ขาดหาย; ไม่มีการเปลี่ยน schema/ข้อมูล license เดิม → rollback ด้วย `git revert` ได้ปลอดภัย
+- Impacted files/modules: `app/api/admin/customers/[id]/license/route.ts`, `app/api/bridge/admin-license/route.ts`, `lib/license.ts`, `app/admin/customers/page.tsx`, `package.json`, `scripts/guard-no-license-signing.mjs` (ใหม่), `tests/admin-license-bridge.test.mjs`, `_archives/license-cli/` (ย้าย), `docs/LICENSE_STANDARD.md` (N1 ใหม่), `docs/AI_BRIEF-license-standard.md`, `docs/BRIDGE-ADMIN-LICENSE.md`, `README.md`
+- Known leftover (นอกขอบเขต repo นี้): `Micro-Business-Admin/lib/bridge-client.ts` ยังชี้ `/api/bridge/admin-license` สำหรับ ISSUE/RENEW/REVOKE — เป็นโค้ดค้างรอการตัดสินใจใน task ของ repo MBA (ห้ามแตะใน task นี้); VERIFY ยังใช้ได้ถ้า MBA เรียก
+- Trade-off ที่รับ: ถ้า MBA ล่ม จะออก/ต่อ license ไม่ได้เลย (single authority) — เป็นผลที่เจ้าของเลือกแล้ว
+- Status: implemented locally; commit local เท่านั้น — ไม่มี deploy/push/แตะ DB/env
+
 ### [2026-12-04] Type bridge identity mapping as a discriminated result
 - Context: production build type-checking inferred `companyId` from the bridge identity helper as possibly undefined, despite the helper validating successful mappings.
 - Decision: document the helper's success, error, and no-match return shapes with JSDoc so TypeScript narrows `companyId` correctly without changing runtime behavior.

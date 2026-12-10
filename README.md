@@ -160,14 +160,12 @@ OAuth callback URL ต้องเป็น HTTPS ใน production และต
 ```bash
 cp .env.example .env.local
 
-# 1) ออก license ให้ลูกค้า (ฝั่งผู้ขาย — sign ด้วย LICENSE_SALT ตัวเดียวกับฝั่ง app)
-node scripts/issue-license.mjs \
-  --mode perpetual --company "ชื่อลูกค้า" --licensee "อีเมลลูกค้า" \
-  --max-users 5
+# 1) ออก license ให้ลูกค้าที่ Micro-Business-Admin (MBA) — license authority เพียงผู้เดียว
+#    (Core ไม่ออก/ต่อ license เองแล้ว ตั้งแต่ 2026-12-10 — ดู docs/LICENSE_STANDARD.md N1)
 
 # 2) ใส่ค่าจริงใน .env.local:
-#    LICENSE_SALT   = salt เดียวกับฝั่งผู้ขาย
-#    MBS_LICENSE_KEY = license key ที่ออกให้ลูกค้ารายนี้
+#    LICENSE_SALT   = salt เดียวกับที่ MBA ใช้ sign key
+#    MBS_LICENSE_KEY = license key ที่ MBA ออกให้ลูกค้ารายนี้
 #    DATABASE_URL   = PostgreSQL URL ของ environment เป้าหมาย
 #    NEXTAUTH_SECRET = random JWT secret (โค้ดยังรองรับ AUTH_SECRET เป็น fallback)
 #    NEXTAUTH_URL = URL จริงที่ผู้ใช้เปิดเว็บ (เช่น http://localhost:3000 สำหรับ local)
