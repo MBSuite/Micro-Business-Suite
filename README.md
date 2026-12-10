@@ -132,6 +132,7 @@ cron ภายนอก (ตั้งแล้วบนเครื่องพ�
 ### ฐานข้อมูลและการทดสอบ
 
 - แอปใช้ PostgreSQL ผ่าน `pg` Pool ใน `lib/db.ts`; หลักฐาน live ใน Gate 3 ยืนยันว่าทั้ง Dev และ Production ที่ deploy ใช้ Neon (endpoint เดียวกัน) — ต้องตรวจเป้าหมายจริงก่อน migration/deploy ทุกครั้ง
+- **ก่อนรันสคริปต์ที่เขียน DB ทุกครั้ง ให้รัน `pnpm db:target` เพื่อยืนยัน host/database เป้าหมายก่อน** (สคริปต์ write จะ abort อัตโนมัติถ้าเป้าหมายเป็น production host `ep-delicate-base-b31rx7ol`; override โดยเจตนาเท่านั้น: `ALLOW_PROD_WRITE=1 CONFIRM_DB=<ชื่อ DB จริง>`)
 - ก่อนรัน local dev, seed, bootstrap หรือ migration ให้ตรวจ branch ปลายทางก่อนเสมอ เพราะคำสั่งเหล่านี้อาจอ่าน/เขียนข้อมูลจริง
 - งานทดสอบที่เขียนข้อมูลต้องใช้ฐาน Dev ที่แยกและทิ้งได้; migration ให้ใช้ direct URL ส่วนแอปปกติใช้ connection URL ตาม environment
 - Legacy integration webhook ต้องส่ง `Idempotency-Key` (หรือ `event_id` ใน JSON body) ที่ไม่ซ้ำต่อ provider/event และต้องรัน `migrations/add_integration_webhook_idempotency.sql` บนฐานของ environment ก่อนเปิด endpoint; ทดสอบ migration กับฐาน disposable ก่อนเสมอ

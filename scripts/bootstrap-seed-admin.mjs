@@ -18,6 +18,11 @@ import path from "node:path";
 
 config({ path: ".env.local" });
 
+// Safety: refuse to touch a production DB unless explicitly allowed.
+const { assertSafeWriteTarget, formatTargetLabel } = await import("./_lib/db-target-guard.mjs");
+const target = assertSafeWriteTarget({ confirm: process.env.CONFIRM_DB });
+console.log(formatTargetLabel(target));
+
 const { query } = await import("../lib/db.ts");
 
 const ADMIN_EMAIL = process.env.ADMIN_SEED_EMAIL || "admin@mbsuite.app";

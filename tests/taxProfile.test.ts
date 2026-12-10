@@ -3,7 +3,6 @@ import assert from 'node:assert';
 import {
   TH_TAX_PROFILE,
   roundThaiTaxAmount,
-  roundTaxAmount,
   calculateVatExclusive,
   extractVatInclusive,
   validateVatAmount,

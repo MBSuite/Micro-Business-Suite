@@ -12,6 +12,7 @@
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
 import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { assertSafeWriteTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 import { Client } from "pg";
 
 const FILES = [
@@ -73,6 +74,10 @@ if (!connectionString) {
   console.error("DATABASE_URL is not set in environment or .env.local");
   process.exit(1);
 }
+
+// Safety: refuse to touch a production DB unless explicitly allowed.
+const target = assertSafeWriteTarget({ confirm: process.env.CONFIRM_DB });
+console.log(formatTargetLabel(target));
 
 const client = new Client({ connectionString });
 await client.connect();

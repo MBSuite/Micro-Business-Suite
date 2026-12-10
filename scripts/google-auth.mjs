@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
+import { resolveDbTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -21,6 +22,8 @@ function loadEnv(file = path.join(root, ".env.local")) {
 async function dbPool() {
   const env = loadEnv();
   const url = new URL(env.POSTGRES_URL || env.DATABASE_URL);
+  const target = resolveDbTarget(url.toString());
+  console.log(formatTargetLabel(target));
   const ssl = url.searchParams.get("sslmode");
   url.searchParams.delete("sslmode");
   return new Pool({

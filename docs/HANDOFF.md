@@ -313,8 +313,9 @@ MBSuite = **Platform รวม Software บริหารจัดการอ�
 3. Perform the complete shared-schema rehearsal against the separate disposable Docker PostgreSQL database described above. Prove modules cannot read/write another module's prefixed tables or Core tables; run typecheck, lint, build, and focused tests for all six.
 4. After the Docker rehearsal passes, test migration compatibility on a disposable Neon branch using a direct (non-pooled) URL. Report the exact branch/database target and results without exposing connection strings.
 5. Do not run `prisma db push`, migrations, seeds, or write tests against the retained Core database. Do not change Production `DATABASE_URL`s, deploy, or migrate Production until the owner separately approves after reviewing the plan and backup.
-6. Use the sample company identities only in isolated test databases/fixtures. Never treat their IDs as module-to-company production mappings; do not set `MBS_COMPANY_ID` until the owner provides the explicit Production mapping.
-7. Only after code changes and both isolated rehearsals are complete, provide the exact per-project Production env checklist and identify unresolved values. Do not request Vercel access before these acceptance criteria pass; Vercel access/configuration is a later separately authorized step.
+6. Before running any write-capable DB script, run `pnpm db:target` and confirm the masked target. Write scripts call the shared guard (`scripts/_lib/db-target-guard.mjs`) and abort on the production host (`ep-delicate-base-b31rx7ol`) unless `ALLOW_PROD_WRITE=1` and `CONFIRM_DB=<database name>` are set intentionally.
+7. Use the sample company identities only in isolated test databases/fixtures. Never treat their IDs as module-to-company production mappings; do not set `MBS_COMPANY_ID` until the owner provides the explicit Production mapping.
+8. Only after code changes and both isolated rehearsals are complete, provide the exact per-project Production env checklist and identify unresolved values. Do not request Vercel access before these acceptance criteria pass; Vercel access/configuration is a later separately authorized step.
 
 ### OpenCode acceptance criteria
 - Report the exact final table/type/index names and migration files for each module, plus tests proving namespace and role isolation.

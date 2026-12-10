@@ -28,6 +28,7 @@
     "check:knowledge": "node scripts/verify-knowledge-sync.mjs",
     "check:consistency": "node scripts/weekly-consistency-audit.mjs",
     "check:column-types": "node scripts/check-column-types.mjs",
+    "db:target": "node scripts/print-db-target.mjs",
     "typecheck": "tsc --noEmit",
     "audit:company-mappings": "node scripts/audit-company-mappings.mjs",
     "check:license-authority": "node scripts/guard-no-license-signing.mjs",

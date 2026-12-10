@@ -5,12 +5,17 @@
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
 import { Client } from "pg";
+import { resolveDbTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
 const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 if (!connectionString) {
   console.error("DATABASE_URL or POSTGRES_URL is not set");
   process.exit(1);
 }
+
+// Read-only: print the DB target, do not lock anything.
+const target = resolveDbTarget(connectionString);
+console.log(formatTargetLabel(target));
 
 const client = new Client({ connectionString });
 await client.connect();

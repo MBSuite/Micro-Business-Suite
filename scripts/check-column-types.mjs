@@ -13,6 +13,7 @@
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
 import { Client } from "pg";
+import { resolveDbTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
 const TARGETS = [
   { table: "expenses", column: "expense_date", expected: "date" },
@@ -25,6 +26,10 @@ if (!connectionString) {
   console.error("DATABASE_URL is not set (expected in .env.local or environment).");
   process.exit(2);
 }
+
+// Read-only: print the DB target, do not lock anything.
+const target = resolveDbTarget(connectionString);
+console.log(formatTargetLabel(target));
 
 const client = new Client({ connectionString });
 await client.connect();

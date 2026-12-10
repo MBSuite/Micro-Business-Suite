@@ -6,6 +6,7 @@
 
 ## กฎความปลอดภัย (ก่อนจะรันอะไร)
 
+- **ก่อนรันสคริปต์ที่เขียน DB ทุกครั้ง ให้รัน `pnpm db:target` เพื่อยืนยัน host/database เป้าหมายก่อน** (สคริปต์ write จะ abort เองถ้าเป้าหมายเป็น production; ต้องตั้ง `ALLOW_PROD_WRITE=1` + `CONFIRM_DB=<ชื่อ DB จริง>` เพื่อ override โดยเจตนาเท่านั้น)
 - ไฟล์ใน `migrations/` (รวม `migrations/manual/`) ที่มีคำสั่ง `ALTER COLUMN <col> TYPE ...` ต้องมีทั้ง (1) guard `IF EXISTS` บน `information_schema.columns` และ (2) backup table `CREATE TABLE ... AS TABLE` ในไฟล์เดียวกัน — enforced โดย `tests/migration-safety.test.mjs` (`pnpm test`)
 - ห้ามใช้ `DROP` / `TRUNCATE` / `DELETE` ในไฟล์ใน `migrations/` — หากต้อง destructive ต้องอยู่ในไฟล์ใหม่ที่ผ่าน review
 - ตัวรันเดียวที่แตะไฟล์ใน `migrations/manual/` ที่แก้ชนิดคอลัมน์ได้ คือ `scripts/apply-column-type-fix.mjs` (gate: env `MBS_ALLOW_COLUMN_TYPE_CHANGE=1` + พิมพ์ชื่อ DB ยืนยัน + รัน `scripts/check-column-types.mjs` ก่อน/หลัง)

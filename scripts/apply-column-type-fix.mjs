@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { spawnSync } from "node:child_process";
 import { Client } from "pg";
+import { assertSafeWriteTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CHECK_SCRIPT = join(ROOT, "scripts", "check-column-types.mjs");
@@ -42,6 +43,10 @@ if (!connectionString) {
   console.error("DATABASE_URL is not set (expected in .env.local or environment).");
   process.exit(1);
 }
+
+// Safety: refuse to touch a production DB unless explicitly allowed.
+const target = assertSafeWriteTarget({ confirm: process.env.CONFIRM_DB });
+console.log(formatTargetLabel(target));
 
 async function promptConfirm(dbName) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });

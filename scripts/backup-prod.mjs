@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { config as loadEnv } from "dotenv";
+import { resolveDbTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
 loadEnv({ path: ".env.local" });
 
@@ -41,9 +42,9 @@ if (!dbUrl) {
   process.exit(1);
 }
 
-// mask credentials for logging
-const masked = dbUrl.replace(/\/\/[^@]+@/, "//***:***@");
-console.log(`Target DB (masked): ${masked}`);
+// Read-only: print the DB target (masked), no write guard needed.
+const target = resolveDbTarget(dbUrl);
+console.log(formatTargetLabel(target));
 console.log(`Mode: ${unpooled ? "unpooled/direct" : "default"}\n`);
 
 // check pg_dump
