@@ -1,29 +1,42 @@
 #!/usr/bin/env node
 // Guard: Core ห้ามเซ็น license — license authority = Micro-Business-Admin (MBA) เท่านั้น
-// (LICENSE_STANDARD.md N1, มีผลตั้งแต่ 2026-11-25)
-// exit 1 ถ้าพบ:
-//   1) ฟังก์ชันสร้าง license key (ชื่อขึ้นต้น createLicense) ใน app/ lib/ scripts/
-//   2) crypto.createHmac ที่ผูกกับ license payload นอก lib/license.ts
+// (LICENSE_STANDARD.md N1, มีผลตั้งแต่ 2026-11-25, บังคับใช้จริง 2026-12-10)
+//
+// สแกนทั้ง repo (ยกเว้น node_modules/ .next/ .git/) — exit 1 ถ้าพบ:
+//   1) ฟังก์ชันสร้าง license key (ชื่อ createLicense*Key) นอก allowlist
+//   2) crypto.createHmac ในไฟล์ที่มี license context นอก allowlist
 //      (lib/license.ts เป็น verify-only — hmac ในนั้นใช้ตรวจ signature ไม่ใช่ออก key)
+//
+// Usage: node scripts/guard-no-license-signing.mjs [rootDir]
+//   ไม่ระบุ rootDir = สแกน repo นี้; ระบุ = สแกน directory นั้น (ใช้ทดสอบ fixture)
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SCAN_DIRS = ["app", "lib", "scripts"];
-const EXTS = new Set([".ts", ".tsx", ".mjs", ".js"]);
-const VERIFY_ONLY_FILES = new Set(["lib/license.ts"]);
-const SELF = "scripts/guard-no-license-signing.mjs";
+const EXTS = new Set([".ts", ".tsx", ".mjs", ".js", ".cjs", ".mts", ".cts", ".jsx"]);
+const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "coverage"]);
 const LICENSE_CONTEXT = /license|MBS\./i;
-// สร้าง pattern แบบ dynamic เพื่อไม่ให้ guard ตัวเองโดน grep acceptance
-const SIGNING_FN = new RegExp(["createLicense", "Key", "\\("].join(""));
-const SIGNING_FN_NAME = /createLicense\w*Key/;
+
+// path -> เหตุผลที่อนุญาต (ต้องเป็นไฟล์เจาะจง ห้ามยกเว้นทั้งโฟลเดอร์)
+const SIGNING_ALLOWLIST = new Map([
+  ["scripts/guard-no-license-signing.mjs", "ตัว guard เอง — มี pattern string เท่านั้น ไม่ได้เซ็น"],
+  ["tests/admin-license-bridge.test.mjs", "assertion-only: doesNotMatch ตรวจว่า route ไม่มีตัวเซ็น"],
+  ["tests/license-authority.test.mjs", "runtime test: มี pattern/fixture string เพื่อพิสูจน์ว่าเซ็นไม่ได้"],
+]);
+const HMAC_ALLOWLIST = new Map([
+  ["lib/license.ts", "verify-only: hmac ใช้ตรวจ signature ของ key ที่ MBA ออก (verifyLicenseKey) ไม่ใช่ออก key"],
+]);
+
+// สร้าง pattern แบบ dynamic เพื่อไม่ให้ guard ตัวเองโดน grep/scan ตัวเอง
+const SIGNING_FN = /createLicense\w*Key/;
+const CREATE_HMAC = /createHmac/;
 
 function* walk(dir) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      if (entry === "node_modules" || entry.startsWith(".")) continue;
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      if (SKIP_DIRS.has(entry) || entry.startsWith(".")) continue;
       yield* walk(full);
     } else if (EXTS.has(entry.slice(entry.lastIndexOf(".")))) {
       yield full;
@@ -31,37 +44,33 @@ function* walk(dir) {
   }
 }
 
+const ROOT = resolve(process.argv[2] || fileURLToPath(new URL("..", import.meta.url)));
+
 const violations = [];
-for (const dir of SCAN_DIRS) {
-  const abs = join(ROOT, dir);
-  let entries;
-  try {
-    entries = [...walk(abs)];
-  } catch {
-    continue;
+let files = 0;
+for (const file of walk(ROOT)) {
+  files++;
+  const rel = relative(ROOT, file);
+  const src = readFileSync(file, "utf8");
+
+  if (SIGNING_FN.test(src) && !SIGNING_ALLOWLIST.has(rel)) {
+    violations.push(`${rel}: พบฟังก์ชันสร้าง license key — Core ห้ามเซ็น license (authority = MBA)`);
   }
-  for (const file of entries) {
-    const rel = relative(ROOT, file);
-    if (rel === SELF) continue;
-    const src = readFileSync(file, "utf8");
-    if (SIGNING_FN.test(src) || SIGNING_FN_NAME.test(src)) {
-      violations.push(`${rel}: พบฟังก์ชันสร้าง license key — Core ห้ามเซ็น license (authority = MBA)`);
-    }
-    if (
-      /createHmac/.test(src) &&
-      LICENSE_CONTEXT.test(src) &&
-      !VERIFY_ONLY_FILES.has(rel)
-    ) {
-      violations.push(`${rel}: พบ createHmac ที่ผูกกับ license นอก lib/license.ts — อาจเป็นการเซ็น key`);
-    }
+  if (
+    CREATE_HMAC.test(src) &&
+    LICENSE_CONTEXT.test(src) &&
+    !HMAC_ALLOWLIST.has(rel) &&
+    !SIGNING_ALLOWLIST.has(rel)
+  ) {
+    violations.push(`${rel}: พบ createHmac ที่ผูกกับ license — อาจเป็นการเซ็น key (อนุญาตเฉพาะไฟล์ใน HMAC_ALLOWLIST)`);
   }
 }
 
 if (violations.length > 0) {
-  console.error("check:license-authority FAILED — พบการเซ็น license ใน Core:");
+  console.error(`check:license-authority FAILED — สแกน ${files} ไฟล์ พบการเซ็น license ใน Core:`);
   for (const v of violations) console.error(`  - ${v}`);
   console.error("แก้โดยย้ายการออก/ต่อ license ไป Micro-Business-Admin (MBA) — ดู docs/LICENSE_STANDARD.md N1");
   process.exit(1);
 }
 
-console.log("check:license-authority OK — ไม่พบการเซ็น license ใน Core (app/ lib/ scripts/)");
+console.log(`check:license-authority OK — สแกน ${files} ไฟล์ ไม่พบการเซ็น license (ยกเว้น allowlist ที่ระบุเหตุผล)`);
