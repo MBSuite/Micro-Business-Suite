@@ -19,7 +19,7 @@
 4. **lock_timeout** — migration ตั้ง `SET lock_timeout = '5s'` และ `SET statement_timeout = '120s'` (จำกัด lock/timeout ตอนแตะตารางเดิม)
 5. **รัน** — `MBS_ALLOW_COLUMN_TYPE_CHANGE=1 node scripts/apply-column-type-fix.mjs` (ต้องพิมพ์ชื่อ DB ให้ยืนยัน; script จะรัน `check-column-types` ก่อน/หลัง และต้อง exit 0 หลัง)
 6. **verify** — `node scripts/check-column-types.mjs` ต้อง exit 0 (3/3 คอลัมน์ตรง: `expenses.expense_date = date`, `invoices.created_at = timestamp without time zone`, `payment_vouchers.issue_date = date`)
-7. **rollback plan** — ถ้าต้อง rollback (ไม่ใช่รัน `scripts/apply-column-type-fix.mjs`): รัน `migrations/manual/fix_column_types_rollback.sql` (คืนคอลัมน์เดิมจาก backup table จริง — ไม่ใช่ restore ทั้ง DB)
+7. **rollback plan** — ถ้าต้อง rollback (ไม่ใช่รัน `scripts/apply-column-type-fix.mjs`): รัน `migrations/manual/fix_column_types_rollback.sql` (คืนคอลัมน์เดิมจาก backup table จริง โดยใช้ `format_type(atttypid, atttypmod)` เพื่อรักษา typmod เช่น `varchar(50)` — ไม่ใช่ restore ทั้ง DB)
 8. **บันทึกผล** — บันทึกผลการรันใน `Developer-Team/reports/TASK-DB-001-report.md` (commit hash, ผล `pnpm test`, grep ยืนยัน)
 9. **แจ้งพี่ฆัง** — ส่งรายงานกลับ (commit hash + ผล pnpm test + grep ยืนยัน)
 
