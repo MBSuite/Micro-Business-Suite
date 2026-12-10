@@ -11,7 +11,7 @@
 
 import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { Client } from "pg";
 
 const FILES = [
@@ -24,7 +24,6 @@ const FILES = [
   "migrations/add_issue_date_column.sql",
   "migrations/add_pp36_exempt_column.sql",
   "migrations/add_quotation_recurring_columns.sql",
-  "migrations/fix_column_types.sql",
   "migrations/add_companies_table.sql",
   // AUDIT license tier + is_audit flag (PRD: Micro-Business-Admin/docs/PRD-user-license-management.md)
   "migrations/mbs_core_add_audit_license.sql",
@@ -55,10 +54,19 @@ const FILES = [
   "migrations/add_integration_webhook_idempotency.sql",
   "migrations/add_support_tables.sql",
   "migrations/add_support_group_and_permissions.sql",
-  // migrations/fix_column_types_date_timestamp.sql is intentionally NOT run by the
-  // bootstrap runner: it changes existing column types and requires manual review.
+  // Migrations under migrations/manual/ are intentionally NOT run by the
+  // bootstrap runner: they change existing column types and require manual review.
   // Verify current types first with: node scripts/check-column-types.mjs
 ];
+// Warning: migrations under migrations/manual/ are never run by this runner.
+// They change existing column types and require manual review + owner approval.
+const manualDir = "migrations/manual";
+if (existsSync(manualDir)) {
+  const manualFiles = readdirSync(manualDir).filter((f) => f.endsWith(".sql"));
+  if (manualFiles.length > 0) {
+    console.warn(`มี migration ที่ต้องรันมือ ${manualFiles.length} ไฟล์ (migrations/manual/) — ไม่รันโดย bootstrap`);
+  }
+}
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {

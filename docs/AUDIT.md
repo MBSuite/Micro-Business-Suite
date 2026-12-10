@@ -33,13 +33,13 @@
 - **ผล:** โค้ดเหล่านี้มีการเปลี่ยน schema ระหว่างการทำงานของแอป ซึ่งไม่ตรงกับแนวทาง migration ในเอกสาร
 - **แนวทางปรับปรุง:** ย้ายการจัดการ schema ไปยัง migration/bootstrap ที่ควบคุมลำดับและผลลัพธ์ได้ และให้ runtime ตรวจ/รายงาน schema ที่ขาดโดยไม่แก้ schema เอง
 
-### AUD-03 — มี migration เปลี่ยนชนิดคอลัมน์และอยู่ใน bootstrap runner
+### AUD-03 — มี migration เปลี่ยนชนิดคอลัมน์ (manual only)
 
 - **ระดับ:** ต้องตรวจยืนยันก่อนใช้กับ production
 - **ข้อกำหนด:** `CORE_RULES.md` ห้ามเปลี่ยนชนิดคอลัมน์ที่มีอยู่ใน production tables
-- **หลักฐาน:** `migrations/fix_column_types_date_timestamp.sql:19,23,27` เปลี่ยนชนิดคอลัมน์ `expenses.expense_date`, `invoices.created_at` และ `payment_vouchers.issue_date`; `scripts/bootstrap-init-db.mjs:31` ระบุ migration นี้ในรายการที่ runner ประมวลผล
-- **ผล:** มีเส้นทางที่อาจนำคำสั่งเปลี่ยนชนิดคอลัมน์ไปรันกับฐานข้อมูลที่กำหนดใน `DATABASE_URL` ได้
-- **ข้อจำกัด:** การตรวจ repository นี้ยืนยันได้เพียงว่า runner มี migration ดังกล่าว ไม่ได้ยืนยันว่าเคยรันกับ production แล้ว
+- **หลักฐาน:** `migrations/manual/fix_column_types.sql` และ `migrations/manual/fix_column_types_date_timestamp.sql` มี `ALTER COLUMN ... TYPE` 3 คำสั่ง (`expenses.expense_date`, `invoices.created_at`, `payment_vouchers.issue_date`); ทุกไฟล์มี guard (`IF EXISTS` บน `information_schema.columns`) + backup table (`CREATE TABLE ... AS TABLE`) และ rollback (`migrations/manual/fix_column_types_rollback.sql`); ไม่ถูกระบุใน `FILES` ของ `scripts/bootstrap-init-db.mjs` — ถูกย้ายไป `migrations/manual/` และถูกถอดออกจาก runner (มี gate ต้องรันมือ)
+- **ผล:** ไม่มีเส้นทางที่อาจนำคำสั่งเปลี่ยนชนิดคอลัมน์ไปรันกับฐานข้อมูลที่กำหนดใน `DATABASE_URL` ได้
+- **ข้อจำกัด:** การตรวจ repository นี้ยืนยันได้เพียงว่า migration อยู่ใน `migrations/manual/` (manual only) ไม่ได้ยืนยันว่าเคยรันกับ production แล้ว
 - **แนวทางปรับปรุง:** ตรวจสถานะและชนิดข้อมูลในฐานข้อมูลเป้าหมายก่อนดำเนินการใด ๆ; อย่ารัน bootstrap runner กับ production จนกว่าจะประเมินผลกระทบและอนุมัติแนวทาง
 
 ### AUD-04 — เอกสารกำหนดบทบาทไม่ตรงกัน

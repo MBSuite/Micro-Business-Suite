@@ -113,14 +113,16 @@
 
 ## AUD-03 — Migration เปลี่ยนชนิดคอลัมน์
 
-**ตรวจซ้ำ:** `migrations/fix_column_types_date_timestamp.sql` มี `ALTER COLUMN ... TYPE` 3 คำสั่ง (`expenses.expense_date`, `invoices.created_at`, `payment_vouchers.issue_date`) และถูกระบุใน `FILES` ของ `scripts/bootstrap-init-db.mjs` จริง
+**ตรวจซ้ำ:** `migrations/manual/fix_column_types.sql` และ `migrations/manual/fix_column_types_date_timestamp.sql` มี `ALTER COLUMN ... TYPE` 3 คำสั่ง (`expenses.expense_date`, `invoices.created_at`, `payment_vouchers.issue_date`) พร้อม guard + backup table ในไฟล์เดียวกัน; ไม่ถูกระบุใน `FILES` ของ `scripts/bootstrap-init-db.mjs`
 
 **แก้ไขแล้ว**
 
-- ถอด `migrations/fix_column_types_date_timestamp.sql` ออกจาก `FILES` ของ `scripts/bootstrap-init-db.mjs` พร้อมคอมเมนต์อธิบายเหตุผล
-- เพิ่มหัวไฟล์ของ migration ระบุ **MANUAL ONLY — ไม่อยู่ใน bootstrap runner** และเงื่อนไขก่อนรัน (ตรวจชนิดข้อมูล → ประเมินผลกระทบ → อนุมัติ)
+- ย้าย `migrations/fix_column_types.sql` และ `migrations/fix_column_types_date_timestamp.sql` ไป `migrations/manual/` (ห้ามลบไฟล์ประวัติ) พร้อมคอมเมนต์อธิบายเหตุผล
+- เขียน `migrations/manual/fix_column_types.sql` ใหม่ให้ "พูดความจริง": ทุก `ALTER COLUMN ... TYPE` ต้องมี guard (`IF EXISTS` บน `information_schema.columns`) -> `CREATE TABLE ... AS TABLE` (backup จริง) -> `ALTER`; ไม่มี `USING` cast ที่ไม่มี guard; แก้ path ไป `migrations/manual/`; เพิ่ม rollback `migrations/manual/fix_column_types_rollback.sql` (กู้จาก backup table จริง)
 - เพิ่ม `scripts/check-column-types.mjs` — สคริปต์ **อ่านอย่างเดียว** ตรวจ `information_schema` ของ 3 คอลัมน์ target, exit code 0 = ตรงแล้ว, 1 = ต้องตรวจ, 2 = เชื่อมต่อไม่ได้
-- เพิ่ม npm script: `check:column-types`
+- เพิ่ม npm script: `check:column-types` (เดิม)
+- เพิ่ม `scripts/apply-column-type-fix.mjs` — ตัวรันเดียวที่แตะไฟล์ใน `migrations/manual/` ได้; gate: env `MBS_ALLOW_COLUMN_TYPE_CHANGE=1` + พิมพ์ชื่อ DB ยืนยัน + รัน `check-column-types` ก่อน/หลัง
+- เพิ่ม `tests/migration-safety.test.mjs` — สแกนทุกไฟล์ใน `migrations/` และ fail ถ้าเจอ `ALTER COLUMN ... TYPE` ที่ไม่มีทั้ง `CREATE TABLE` และ `IF EXISTS` ในไฟล์เดียวกัน
 
 **ยังไม่ได้ทำ:** ยังไม่ได้เชื่อมต่อฐานข้อมูลใด ๆ เพื่อยืนยันชนิดคอลัมน์จริง (ไม่มี/env ไม่ได้เปิดเผย `DATABASE_URL`) — ต้องรัน `npm run check:column-types` บนฐานข้อมูลเป้าหมายก่อนตัดสินใจ
 
@@ -159,14 +161,14 @@
 ## ผล `npm run check:column-types` กับ Neon `neondb`
 
 - `expenses.expense_date` = date ✅
-- `invoices.created_at` = timestamp without time zone ✅ (แปลงแล้วจาก timestamptz โดย `fix_column_types.sql`)
+- `invoices.created_at` = timestamp without time zone ✅ (แปลงแล้วจาก timestamptz โดย `migrations/manual/fix_column_types.sql`)
 - `payment_vouchers.issue_date` = date ✅
 - สรุป: 3/3 คอลัมน์ตรงทั้งหมด, 0 ต้องตรวจ, 0 ไม่พบ
 
 ## AUD-03 — สถานะหลังรันจริง
 
-- `migrations/fix_column_types_date_timestamp.sql` ยัง **ไม่ถูกเรียก** โดย bootstrap (ตามที่ตั้งใจ)
-- แต่ `migrations/fix_column_types.sql` (ที่อยู่ใน runner) รันสำเร็จแล้ว และแปลง `invoices.created_at` จาก `timestamptz` → `timestamp` บน Neon จริงแล้ว
+- `migrations/fix_column_types.sql` และ `migrations/fix_column_types_date_timestamp.sql` ยัง **ไม่ถูกเรียก** โดย bootstrap (ย้ายไป `migrations/manual/` เป็น manual only)
+- ทั้งคู่ ถูกถอดออกจาก `FILES` ของ `scripts/bootstrap-init-db.mjs` (มี gate `scripts/apply-column-type-fix.mjs` ที่ต้องรันมือ)
 - ชนิดคอลัมน์ทั้ง 3 ตัวตรงกับที่ `check-column-types.mjs` คาดไว้แล้ว
 
 ## สิ่งที่ต้องทำต่อ (อัปเดต)

@@ -14,6 +14,7 @@
 - **When modern and legacy logic coexist, keep one canonical flow and treat legacy only as compatibility**
 - **Canonical RBAC reference document:** `docs/RBAC_STANDARD.md`
 - **Persistent project memory pack:** `docs/KNOWLEDGE_PACK.md`
+- **Comments in migration files must describe only what the SQL actually does — if the migration requires a manual step, write "ต้องรันมือ"
 
 ### ❌ FORBIDDEN OPERATIONS
 - **NEVER use `DROP TABLE` in production code

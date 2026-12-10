@@ -2,7 +2,7 @@
  * Column Type Check (read-only)
  *
  * Purpose: Reports the current data types of the columns that
- * migrations/fix_column_types_date_timestamp.sql would alter.
+ * migrations/manual/fix_column_types_date_timestamp.sql would alter.
  * This script never changes schema or data — it only inspects information_schema.
  *
  * Usage: node scripts/check-column-types.mjs
@@ -62,7 +62,7 @@ console.log(
 );
 if (needsAttention > 0 || missing > 0) {
   console.log(
-    "No changes were made. Do not run migrations/fix_column_types_date_timestamp.sql until the impact is reviewed and approved."
+    "No changes were made. Do not run migrations/manual/fix_column_types_date_timestamp.sql until the impact is reviewed and approved."
   );
 }
 

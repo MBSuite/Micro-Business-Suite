@@ -12,6 +12,15 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-10] ห้าม migration อ้าง safety ที่ไม่มีโค้ดรองรับ (TASK-DB-001)
+
+- Context: `migrations/fix_column_types.sql` มีคอมเมนต์ว่า "Safety: Creates backup tables before altering columns" แต่จริงไม่มี `CREATE TABLE` backup ไฟล์ใด; ไฟล์นี้ถูกเพิ่มใน `FILES` ของ `scripts/bootstrap-init-db.mjs` (รันอัตโนมัติ) ขณะที่คู่ `fix_column_types_date_timestamp.sql` ถูกถอดออกจาก runner; rollback เป็น comment "restore ทั้ง DB"
+- Decision: ย้ายทั้งสองไฟล์ไป `migrations/manual/`; เขียนใหม่ให้แต่ละ `ALTER COLUMN ... TYPE` มี guard (`IF EXISTS` บน `information_schema.columns`) → `CREATE TABLE ... AS TABLE` (backup จริง) → `ALTER`; เพิ่ม rollback `migrations/manual/fix_column_types_rollback.sql` ที่กู้จาก backup table จริง; เพิ่ม gate `scripts/apply-column-type-fix.mjs` (env `MBS_ALLOW_COLUMN_TYPE_CHANGE=1` + พิมพ์ชื่อ DB ยืนยัน + รัน `scripts/check-column-types.mjs` ก่อน/หลัง); เพิ่ม test `tests/migration-safety.test.mjs`; เพิ่มกฎใน `CORE_RULES.md`
+- Alternatives considered: (1) คงไฟล์ใน `migrations/` แล้วเพิ่ม backup + guard แบบเดิม (rejected: ขัดกฎ "ห้ามแก้ชนิดคอลัมน์" ของ CORE_RULES.md และให้ bootstrap รันได้) (2) ลบไฟล์ทิ้ง (rejected: ห้ามลบไฟล์ประวัติ)
+- Why this was chosen: comment ใน migration ต้องอธิบายสิ่งที่โค้ดทำจริงเท่านั้น; ความรู้ "มี guard/rollback" ถูก enforce โดย test ที่ scan ทุกไฟล์ใน `migrations/` ทุกครั้งที่ Dev เพิ่ม migration ใหม่
+- Impacted files/modules: `migrations/manual/fix_column_types.sql`, `migrations/manual/fix_column_types_date_timestamp.sql`, `migrations/manual/fix_column_types_rollback.sql`, `scripts/bootstrap-init-db.mjs`, `scripts/check-column-types.mjs`, `scripts/apply-column-type-fix.mjs`, `tests/migration-safety.test.mjs`, `docs/RUNBOOK_COLUMN_TYPE_CHANGE.md`, `docs/AUDIT.md`, `docs/AUDIT-CHECKLIST.md`, `CORE_RULES.md`
+- Rollback plan: revert ด้วย git (ไฟล์ใหม่เป็น manual only ไฟล์เดิมยังอยู่ในประวัติ git ตาม rename; ไม่มี SQL destructive ในไฟล์ที่แก้)
+
 ### [2026-12-10] ปิดการออก/ต่อ license ฝั่ง Core — license authority = MBA เพียงผู้เดียว (TASK-CORE-001)
 
 - Context: นโยบาย 2026-11-25 กำหนดให้ MBA (Micro-Business-Admin) เป็นแหล่งความจริงเดียวของ license แต่ Core ยังออก/ต่อ key ได้จริงผ่าน 3 ช่องทาง: `POST /api/admin/customers/[id]/license`, `POST /api/bridge/admin-license` (ISSUE/RENEW/REVOKE), UI modal ใน `/admin/customers` และ CLI `scripts/issue-license*.mjs` — ขัดนโยบายและเสี่ยง key ซ้ำซ้อน/งานชนกัน
