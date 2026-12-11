@@ -12,6 +12,15 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-11] ปิด bypass ของ validator migration-safety (TASK-DB-003)
+
+- Context: `tests/migration-safety.test.mjs` ยังผ่าน 4 bypass ที่ Seaglass พิสูจน์: (1) backup ถูกคอมเมนต์ (`-- EXECUTE 'CREATE TABLE expenses_bak AS TABLE expenses';`) (2) ALTER แบบมี schema qualification (`ALTER TABLE public.expenses ALTER COLUMN ... TYPE ...`) หรือ `SET DATA TYPE` — parser ไม่รับ → ไม่ถูก check (3) rollback เป็น mock (`SELECT 'expenses_bak expenses expense_date';`) ที่ยังผ่านเพราะเช็คแค่ข้อความอ้างถึง
+- Decision: ลบ comment (`-- ...`, `/* ... */`) ก่อนวิเคราะห์ source ด้วย scanner ที่ quote-aware (ไม่โดน `--` ใน string literal / dollar-quote `$$ ... $$`); รับ `ALTER TABLE [ONLY] [schema.]<table> ALTER [COLUMN] <col> TYPE <type>` และ `... SET DATA TYPE <type>` (literal และ dynamic `EXECUTE format(...)`); ถ้า `ALTER TABLE ...` parse ชื่อตาราง/column ไม่ได้ → violation "unparsed ALTER" (fail closed); rollback ต้องมี DDL จริงของ `table.column` (literal หรือ dynamic format()) — ไม่ใช่แค่ข้อความอ้างถึง backup/table/column
+- Alternatives considered: (1) ตรวจ comment แบบ regex ลืม string literal (rejected: โดน `--` ใน `'...'` และ `$$ ... $$`) (2) ให้ rollback เป็น pg_dump restore (rejected: rollback ต้องคืนจาก backup table ที่ migration สร้าง)
+- Why this was chosen: comment ต้องไม่นับเป็น evidence; ทุก syntactic form ของ column type change ต้องผ่าน guard/backup/position/rollback rules เดียวกัน ไม่มีช่อง bypass
+- Impacted files/modules: `tests/migration-safety.test.mjs`, `docs/RUNBOOK_COLUMN_TYPE_CHANGE.md`, `docs/AUDIT-CHECKLIST.md`
+- Rollback plan: revert ด้วย git (ไฟล์ test เป็น static analysis ของ fixture ใน tmpdir ไม่มีผลต่อ DB)
+
 ### [2026-12-11] ตรวจตำแหน่ง backup ก่อน ALTER ใน validator migration-safety (TASK-DB-002)
 
 - Context: `tests/migration-safety.test.mjs` ยังตรวจว่ามี backup (`CREATE TABLE ... AS TABLE`) ของตารางเดียวกัน แต่ไม่ตรวจตำแหน่งว่า backup ต้องอยู่ก่อน `ALTER COLUMN ... TYPE` ในไฟล์เดียวกัน; fixture ที่วาง `ALTER` ก่อน `CREATE TABLE ... AS TABLE` ยังคืน violations ว่าง (ช่องโหว่จาก AUDIT-SAFETY-DB-review3 ข้อ 3)
