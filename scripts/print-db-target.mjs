@@ -6,7 +6,8 @@ import { config as loadEnv } from "dotenv";
 loadEnv({ path: ".env.local" });
 import { resolveDbTarget, formatTargetLabel } from "./_lib/db-target-guard.mjs";
 
-const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+// Match `lib/db.ts`: POSTGRES_URL has precedence over DATABASE_URL.
+const url = process.env.POSTGRES_URL || process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL or POSTGRES_URL is not set");
   process.exit(1);

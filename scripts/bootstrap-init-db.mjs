@@ -76,7 +76,10 @@ if (!connectionString) {
 }
 
 // Safety: refuse to touch a production DB unless explicitly allowed.
-const target = assertSafeWriteTarget({ confirm: process.env.CONFIRM_DB });
+const target = assertSafeWriteTarget({
+  confirm: process.env.CONFIRM_DB,
+  databaseUrl: process.env.DATABASE_URL,
+});
 console.log(formatTargetLabel(target));
 
 const client = new Client({ connectionString });

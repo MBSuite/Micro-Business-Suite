@@ -59,8 +59,12 @@ export function resolveDbTarget(url) {
  *   - ALLOW_PROD_WRITE=1 (env), and
  *   - confirm === <database name> (passed as `confirm`)
  */
-export function assertSafeWriteTarget({ allowProd = false, confirm } = {}) {
-  const target = resolveDbTarget(process.env.DATABASE_URL);
+export function assertSafeWriteTarget({ allowProd = false, confirm, databaseUrl } = {}) {
+  // By default match `lib/db.ts`: POSTGRES_URL first, then DATABASE_URL.
+  // Callers using `pg.Client` directly may pass their actual `databaseUrl`.
+  // The production guard must inspect the URL that would actually be used.
+  const actualDatabaseUrl = databaseUrl ?? (process.env.POSTGRES_URL || process.env.DATABASE_URL);
+  const target = resolveDbTarget(actualDatabaseUrl);
   if (!target.isProduction) {
     return target;
   }
