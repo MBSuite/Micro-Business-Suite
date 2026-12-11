@@ -17,8 +17,10 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EXTS = new Set([".ts", ".tsx", ".mjs", ".js", ".cjs", ".mts", ".cts", ".jsx"]);
-const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "coverage"]);
-const LICENSE_CONTEXT = /license|MBS\./i;
+// ข้ามเฉพาะ build/deps — โฟลเดอร์ที่ขึ้นต้นด้วย "." อื่น ๆ ต้องถูกสแกนด้วย
+// (CORE-003: ปิด bypass ที่ซ่อน signer ไว้ใน hidden dir)
+const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "coverage", ".vercel", ".turbo", ".cache"]);
+const LICENSE_CONTEXT = /license|MBS2?\./i;
 
 // path -> เหตุผลที่อนุญาต (ต้องเป็นไฟล์เจาะจง ห้ามยกเว้นทั้งโฟลเดอร์)
 const SIGNING_ALLOWLIST = new Map([
@@ -37,14 +39,22 @@ const SIGN_PRIMITIVE_ALLOWLIST = new Map([
 // สร้าง pattern แบบ dynamic เพื่อไม่ให้ guard ตัวเองโดน grep/scan ตัวเอง
 const SIGNING_FN = /createLicense\w*Key/;
 const CREATE_HMAC = /createHmac/;
-const SIGN_PRIMITIVE = /createPrivateKey\(|crypto\.sign\(|\.sign\(/;
+// CORE-003: จับ "พฤติกรรมเซ็น" ให้กว้างขึ้น — เดิมพลาด unqualified sign(), alias และ whitespace
+// ทุก pattern ใช้ร่วมกับ LICENSE_CONTEXT เท่านั้น (ไฟล์ทั่วไปไม่ถูกตีความ)
+const SIGN_PRIMITIVES = [
+  { label: "createPrivateKey", re: /\bcreatePrivateKey\s*\(/ },
+  { label: "crypto.sign", re: /\bcrypto\s*\.\s*sign\s*\(/ },
+  { label: "sign() (unqualified/alias)", re: /(?<![.\w$])sign\s*\(/ },
+  { label: "import { sign } from node:crypto", re: /\{[^}]*\bsign\b[^}]*\}\s*from\s*["']node:crypto["']/ },
+  { label: "dynamic import { sign } node:crypto", re: /\{[^}]*\bsign\b[^}]*\}\s*=\s*(?:await\s+)?import\s*\(\s*["']node:crypto["']\s*\)/ },
+];
 
 function* walk(dir) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     const st = statSync(full);
     if (st.isDirectory()) {
-      if (SKIP_DIRS.has(entry) || entry.startsWith(".")) continue;
+      if (SKIP_DIRS.has(entry)) continue;
       yield* walk(full);
     } else if (EXTS.has(entry.slice(entry.lastIndexOf(".")))) {
       yield full;
@@ -73,12 +83,17 @@ for (const file of walk(ROOT)) {
     violations.push(`${rel}: พบ createHmac ที่ผูกกับ license — อาจเป็นการเซ็น key (อนุญาตเฉพาะไฟล์ใน HMAC_ALLOWLIST)`);
   }
   if (
-    SIGN_PRIMITIVE.test(src) &&
     LICENSE_CONTEXT.test(src) &&
     !SIGN_PRIMITIVE_ALLOWLIST.has(rel) &&
     !SIGNING_ALLOWLIST.has(rel)
   ) {
-    violations.push(`${rel}: พบ signing primitive (createPrivateKey/crypto.sign/.sign) ที่ผูกกับ license — Core ห้ามเซ็น (private key อยู่ MBA เท่านั้น)`);
+    for (const { label, re } of SIGN_PRIMITIVES) {
+      if (re.test(src)) {
+        violations.push(
+          `${rel}: พบ signing primitive [${label}] ที่ผูกกับ license — Core ห้ามเซ็น (private key อยู่ MBA เท่านั้น)`
+        );
+      }
+    }
   }
 }
 

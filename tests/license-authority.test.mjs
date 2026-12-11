@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -71,6 +71,49 @@ test("guard exit 1 กับ fixture ปลอมที่มี createHmac ผ�
     const result = runGuard(dir);
     assert.equal(result.code, 1, result.out);
     assert.match(result.out, /FAILED/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("guard (CORE-003) จับ unqualified sign / whitespace / alias / MBS2 context / hidden dir", () => {
+  const fixtures = {
+    "unqualified-sign.mjs":
+      `import { sign } from "node:crypto";\n` +
+      `export function issueLicense(privateKey, payload) {\n` +
+      `  return \`MBS2.\${payload}.\${sign(null, Buffer.from(payload), privateKey).toString("base64url")}\`;\n` +
+      `}\n`,
+    "whitespace-sign.ts":
+      `// license key issuer\n` +
+      `export function issue(payload: string, key: any) {\n` +
+      `  return crypto . sign (null, Buffer.from(payload), key);\n` +
+      `}\n`,
+    "alias-import.mjs":
+      `import { sign as makeSig } from "node:crypto";\n` +
+      `// license\n` +
+      `export function issueLicense(payload, key) { return makeSig(null, Buffer.from(payload), key); }\n`,
+    "mbs2-context.mjs":
+      `// MBS2. license keys are built here\n` +
+      `import crypto from "node:crypto";\n` +
+      `export function build(payload, key) { return \`MBS2.\${payload}.\${crypto.sign(null, Buffer.from(payload), key).toString("base64url")}\`; }\n`,
+  };
+  const dir = mkdtempSync(join(tmpdir(), "license-guard-bypass-"));
+  try {
+    for (const [name, body] of Object.entries(fixtures)) {
+      const sub = mkdtempSync(join(dir, "case-"));
+      writeFileSync(join(sub, name), body);
+      const result = runGuard(sub);
+      assert.equal(result.code, 1, `${name} ต้องถูกจับ\n${result.out}`);
+    }
+    const hidden = mkdtempSync(join(dir, "case-"));
+    mkdirSync(join(hidden, ".hidden"));
+    writeFileSync(
+      join(hidden, ".hidden", "evil.mjs"),
+      `import { sign } from "node:crypto";\n` +
+        `export function issueLicense(p, k) { return \`MBS2.\${p}.\${sign(null, Buffer.from(p), k).toString("base64url")}\`; }\n`
+    );
+    const hiddenResult = runGuard(hidden);
+    assert.equal(hiddenResult.code, 1, `hidden dir ต้องถูกสแกน\n${hiddenResult.out}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -242,6 +285,15 @@ test("verifyConfiguredLicense/verifyLicenseKeyAuto do not throw when LICENSE_SAL
         `} catch (e) {\n` +
         `  cases.push({ name: "verifyConfiguredLicense v1 without SALT", ok: false, err: String(e) });\n` +
         `}\n` +
+        `// CORE-003: non-string input ต้องไม่ throw (fail closed)\n` +
+        `for (const [label, bad] of [["null", null], ["undefined", undefined], ["number", 123], ["object", {}]] as const) {\n` +
+        `  try {\n` +
+        `    const r = verifyLicenseKeyAuto(bad as any);\n` +
+        `    cases.push({ name: "verifyLicenseKeyAuto non-string " + label, ok: r.valid === false && r.reason === "unsupported_key_version" });\n` +
+        `  } catch (e) {\n` +
+        `    cases.push({ name: "verifyLicenseKeyAuto non-string " + label, ok: false, err: String(e) });\n` +
+        `  }\n` +
+        `}\n` +
         `let failed = 0;\n` +
         `for (const c of cases) {\n` +
         `  console.log((c.ok ? "PASS" : "FAIL") + " " + c.name + (c.err ? " err=" + c.err : ""));\n` +
@@ -256,6 +308,8 @@ test("verifyConfiguredLicense/verifyLicenseKeyAuto do not throw when LICENSE_SAL
     process.stdout.write(out);
     assert.match(out, /PASS verifyLicenseKeyAuto v1 without SALT/);
     assert.match(out, /PASS verifyConfiguredLicense v1 without SALT/);
+    assert.match(out, /PASS verifyLicenseKeyAuto non-string null/);
+    assert.match(out, /PASS verifyLicenseKeyAuto non-string object/);
     assert.doesNotMatch(out, /FAIL/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

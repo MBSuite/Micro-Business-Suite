@@ -182,6 +182,9 @@ function checkPayloadSemantics(payload: LicensePayload): LicenseVerifyResult {
 
 // Fully verify a license key: signature + payload shape + expiry
 export function verifyLicenseKey(key: string, salt: string): LicenseVerifyResult {
+  if (typeof key !== "string" || typeof salt !== "string") {
+    return { valid: false, error: "Invalid license key format" };
+  }
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== KEY_VERSION) {
     return { valid: false, error: "Invalid license key format" };
@@ -205,6 +208,9 @@ export function verifyLicenseKey(key: string, salt: string): LicenseVerifyResult
 // Fully verify a v2 license key (MBS2.<payload>.<sig>) — Ed25519, verify-only
 // Core ไม่มี private key → เป็นไปไม่ได้ทางคณิตศาสตร์ที่จะสร้างลายเซ็นจากฝั่งนี้
 export function verifyLicenseKeyV2(key: string): LicenseVerifyResult {
+  if (typeof key !== "string") {
+    return { valid: false, error: "Invalid v2 license key format" };
+  }
   const parsed = parseV2Key(key);
   if (!parsed) {
     return { valid: false, error: "Invalid v2 license key format" };
@@ -243,6 +249,13 @@ export function verifyLicenseKeyV2(key: string): LicenseVerifyResult {
 // Dispatch ตาม prefix: MBS2. = v2 (Ed25519), MBS. = v1 (HMAC), อื่น ๆ = ปฏิเสธ
 // ใช้ที่จุดที่รับ key จากภายนอก (MBS_LICENSE_KEY, bridge VERIFY, company license_key)
 export function verifyLicenseKeyAuto(key: string): LicenseVerifyResult {
+  if (typeof key !== "string" || key.length === 0) {
+    return {
+      valid: false,
+      error: "unsupported_key_version",
+      reason: "unsupported_key_version",
+    };
+  }
   if (isV2Key(key)) return verifyLicenseKeyV2(key);
   if (isV1Key(key)) {
     const salt = process.env.LICENSE_SALT;
