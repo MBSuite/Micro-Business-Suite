@@ -184,3 +184,80 @@ test("v2 Ed25519: ไม่มี LICENSE_PUBLIC_KEY → fail closed", () => {
   process.stdout.write(out);
   assert.match(out, /PASS no public key configured/);
 });
+
+test("validateLicensePayload rejects non-finite / non-integer limits (1e999)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "license-validate-"));
+  try {
+    const script = join(dir, "check.ts");
+    writeFileSync(
+      script,
+      `import { validateLicensePayload } from ${JSON.stringify(LICENSE_TS_URL)};\n` +
+        `const base = ${JSON.stringify(makePayload())};\n` +
+        `const cases = [\n` +
+        `  { name: "1e999 max_users", payload: { ...base, max_users: 1e999 }, expectOk: false },\n` +
+        `  { name: "Infinity max_users", payload: { ...base, max_users: Infinity }, expectOk: false },\n` +
+        `  { name: "NaN max_users", payload: { ...base, max_users: NaN }, expectOk: false },\n` +
+        `  { name: "float max_users", payload: { ...base, max_users: 1.5 }, expectOk: false },\n` +
+        `  { name: "1e999 max_transactions_per_month", payload: { ...base, max_transactions_per_month: 1e999 }, expectOk: false },\n` +
+        `  { name: "valid integer limits", payload: { ...base, max_users: 1, max_transactions_per_month: 1 }, expectOk: true },\n` +
+        `];\n` +
+        `let failed = 0;\n` +
+        `for (const c of cases) {\n` +
+        `  const r = validateLicensePayload(c.payload as any);\n` +
+        `  const ok = r.ok === c.expectOk;\n` +
+        `  console.log((ok ? "PASS" : "FAIL") + " " + c.name + " ok=" + r.ok);\n` +
+        `  if (!ok) failed++;\n` +
+        `}\n` +
+        `process.exit(failed ? 1 : 0);\n`
+    );
+    const out = execFileSync(TSX, [script], { encoding: "utf8", env: { ...process.env } });
+    process.stdout.write(out);
+    assert.match(out, /PASS 1e999 max_users/);
+    assert.doesNotMatch(out, /FAIL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyConfiguredLicense/verifyLicenseKeyAuto do not throw when LICENSE_SALT missing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "license-nosalt-"));
+  try {
+    const script = join(dir, "check.ts");
+    const fakeV1 = "MBS.eyJwcm9kdWN0IjoibWljcm8tYnVzaW5lc3Mtc3VpdGUifQ.sig";
+    writeFileSync(
+      script,
+      `import { verifyLicenseKeyAuto, verifyConfiguredLicense } from ${JSON.stringify(LICENSE_TS_URL)};\n` +
+        `const fakeV1 = ${JSON.stringify(fakeV1)};\n` +
+        `const cases: Array<{name:string; ok:boolean; err?:string}> = [];\n` +
+        `try {\n` +
+        `  const r1 = verifyLicenseKeyAuto(fakeV1);\n` +
+        `  cases.push({ name: "verifyLicenseKeyAuto v1 without SALT", ok: r1.valid === false && typeof r1.reason === "string" && r1.reason === "license_salt_missing" });\n` +
+        `} catch (e) {\n` +
+        `  cases.push({ name: "verifyLicenseKeyAuto v1 without SALT", ok: false, err: String(e) });\n` +
+        `}\n` +
+        `try {\n` +
+        `  process.env.MBS_LICENSE_KEY = fakeV1;\n` +
+        `  const r2 = verifyConfiguredLicense();\n` +
+        `  cases.push({ name: "verifyConfiguredLicense v1 without SALT", ok: r2.valid === false && typeof r2.reason === "string" && r2.reason === "license_salt_missing" });\n` +
+        `} catch (e) {\n` +
+        `  cases.push({ name: "verifyConfiguredLicense v1 without SALT", ok: false, err: String(e) });\n` +
+        `}\n` +
+        `let failed = 0;\n` +
+        `for (const c of cases) {\n` +
+        `  console.log((c.ok ? "PASS" : "FAIL") + " " + c.name + (c.err ? " err=" + c.err : ""));\n` +
+        `  if (!c.ok) failed++;\n` +
+        `}\n` +
+        `process.exit(failed ? 1 : 0);\n`
+    );
+    const env = { ...process.env };
+    delete env.LICENSE_SALT;
+    delete env.MBS_LICENSE_KEY;
+    const out = execFileSync(TSX, [script], { encoding: "utf8", env });
+    process.stdout.write(out);
+    assert.match(out, /PASS verifyLicenseKeyAuto v1 without SALT/);
+    assert.match(out, /PASS verifyConfiguredLicense v1 without SALT/);
+    assert.doesNotMatch(out, /FAIL/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

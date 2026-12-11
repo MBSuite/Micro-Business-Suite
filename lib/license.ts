@@ -132,14 +132,21 @@ export function validateLicensePayload(payload: Record<string, unknown>): {
   if (typeof payload.issued_at !== "string" || !isDateString(payload.issued_at)) {
     return { ok: false, error: "License payload must include a valid issued_at" };
   }
-  if (typeof payload.max_users !== "number" || payload.max_users < 1) {
-    return { ok: false, error: "License payload must include max_users as a positive number" };
+  if (
+    typeof payload.max_users !== "number" ||
+    !Number.isFinite(payload.max_users) ||
+    !Number.isInteger(payload.max_users) ||
+    payload.max_users < 1
+  ) {
+    return { ok: false, error: "License payload must include max_users as a positive integer" };
   }
   if (
     typeof payload.max_transactions_per_month !== "number" ||
+    !Number.isFinite(payload.max_transactions_per_month) ||
+    !Number.isInteger(payload.max_transactions_per_month) ||
     payload.max_transactions_per_month < 1
   ) {
-    return { ok: false, error: "License payload must include max_transactions_per_month as a positive number" };
+    return { ok: false, error: "License payload must include max_transactions_per_month as a positive integer" };
   }
   if (!Array.isArray(payload.allowed_features)) {
     return { ok: false, error: "License payload must include allowed_features as an array" };
@@ -237,7 +244,17 @@ export function verifyLicenseKeyV2(key: string): LicenseVerifyResult {
 // ใช้ที่จุดที่รับ key จากภายนอก (MBS_LICENSE_KEY, bridge VERIFY, company license_key)
 export function verifyLicenseKeyAuto(key: string): LicenseVerifyResult {
   if (isV2Key(key)) return verifyLicenseKeyV2(key);
-  if (isV1Key(key)) return verifyLicenseKey(key, getSigningSalt());
+  if (isV1Key(key)) {
+    const salt = process.env.LICENSE_SALT;
+    if (!salt) {
+      return { valid: false, error: "LICENSE_SALT is not configured", reason: "license_salt_missing" };
+    }
+    try {
+      return verifyLicenseKey(key, salt);
+    } catch {
+      return { valid: false, error: "License verification failed", reason: "invalid_payload" };
+    }
+  }
   return {
     valid: false,
     error: "unsupported_key_version",
@@ -252,7 +269,15 @@ export function verifyConfiguredLicense(): LicenseVerifyResult {
     return { valid: false, error: "MBS_LICENSE_KEY is not configured" };
   }
   if (isV2Key(key)) return verifyLicenseKeyV2(key);
-  return verifyLicenseKey(key, getSigningSalt());
+  const salt = process.env.LICENSE_SALT;
+  if (!salt) {
+    return { valid: false, error: "LICENSE_SALT is not configured", reason: "license_salt_missing" };
+  }
+  try {
+    return verifyLicenseKey(key, salt);
+  } catch {
+    return { valid: false, error: "License verification failed", reason: "invalid_payload" };
+  }
 }
 
 // Fail fast if the configured license is missing / invalid / expired.
