@@ -27,8 +27,8 @@ test("Admin license bridge ปฏิเสธเมื่อยังไม่�
 
 test("Core ไม่มีสิทธิ์เซ็น license — VERIFY เท่านั้น ISSUE/RENEW/REVOKE ตอบ 410", () => {
   assert.match(route, /from "@\/lib\/license"/);
-  assert.match(route, /verifyLicenseKey\(/);
-  assert.match(route, /getSigningSalt\(/);
+  assert.match(route, /verifyLicenseKeyAuto\(/);
+  assert.match(route, /MBS2\./);
   assert.doesNotMatch(route, /createHmac|timingSafeEqual/);
   assert.doesNotMatch(route, /createLicenseKey\(/);
   assert.match(route, /LICENSE_AUTHORITY_MBA/);

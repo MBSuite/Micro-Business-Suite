@@ -8,6 +8,13 @@
 
 import crypto from "node:crypto";
 import { getProductMode } from "./product-mode";
+import {
+  isV1Key,
+  isV2Key,
+  parseV2Key,
+  getPublicKey,
+  ed25519Verify,
+} from "./license-utils";
 
 export type LicenseType = "TRIAL" | "STANDARD" | "PROFESSIONAL" | "ENTERPRISE" | "AUDIT";
 export type LicenseMode = "perpetual" | "subscription";
@@ -30,6 +37,7 @@ export interface LicenseVerifyResult {
   valid: boolean;
   payload?: LicensePayload;
   error?: string;
+  reason?: string; // machine-readable: signature_mismatch | unsupported_key_version | ...
 }
 
 const KEY_VERSION = "MBS";
@@ -69,10 +77,11 @@ function isExpired(expiresAt: string): boolean {
 }
 
 // Parse a license key into its payload (signature NOT verified here)
+// รับได้ทั้ง v1 (MBS.) และ v2 (MBS2.) — payload schema เดียวกัน
 export function parseLicenseKey(key: string): LicensePayload | null {
   try {
     const parts = key.split(".");
-    if (parts.length !== 3 || parts[0] !== KEY_VERSION) return null;
+    if (parts.length !== 3 || (parts[0] !== KEY_VERSION && parts[0] !== "MBS2")) return null;
     const parsed = JSON.parse(base64UrlDecode(parts[1]).toString("utf8"));
     if (parsed?.product !== "micro-business-suite") return null;
     return parsed as LicensePayload;
@@ -141,25 +150,9 @@ export function validateLicensePayload(payload: Record<string, unknown>): {
   return { ok: true };
 }
 
-// Fully verify a license key: signature + payload shape + expiry
-export function verifyLicenseKey(key: string, salt: string): LicenseVerifyResult {
-  const parts = key.split(".");
-  if (parts.length !== 3 || parts[0] !== KEY_VERSION) {
-    return { valid: false, error: "Invalid license key format" };
-  }
-
-  const [version, payloadB64, sig] = parts;
-
-  const expectedSig = hmacSignature(payloadB64, salt);
-  if (!safeEqual(sig, expectedSig)) {
-    return { valid: false, error: "License signature verification failed" };
-  }
-
-  const payload = parseLicenseKey(`${version}.${payloadB64}.${sig}`);
-  if (!payload) {
-    return { valid: false, error: "License payload is malformed" };
-  }
-
+// กฎร่วมหลัง signature ผ่าน: payload shape + expiry + product mode
+// (ใช้ร่วมกันทั้ง v1 HMAC และ v2 Ed25519 — payload schema เดียวกัน)
+function checkPayloadSemantics(payload: LicensePayload): LicenseVerifyResult {
   const shape = validateLicensePayload(payload as unknown as Record<string, unknown>);
   if (!shape.ok) {
     return { valid: false, error: shape.error };
@@ -180,14 +173,86 @@ export function verifyLicenseKey(key: string, salt: string): LicenseVerifyResult
   return { valid: true, payload };
 }
 
-// Verify the configured MBS_LICENSE_KEY against LICENSE_SALT
+// Fully verify a license key: signature + payload shape + expiry
+export function verifyLicenseKey(key: string, salt: string): LicenseVerifyResult {
+  const parts = key.split(".");
+  if (parts.length !== 3 || parts[0] !== KEY_VERSION) {
+    return { valid: false, error: "Invalid license key format" };
+  }
+
+  const [version, payloadB64, sig] = parts;
+
+  const expectedSig = hmacSignature(payloadB64, salt);
+  if (!safeEqual(sig, expectedSig)) {
+    return { valid: false, error: "License signature verification failed" };
+  }
+
+  const payload = parseLicenseKey(`${version}.${payloadB64}.${sig}`);
+  if (!payload) {
+    return { valid: false, error: "License payload is malformed" };
+  }
+
+  return checkPayloadSemantics(payload);
+}
+
+// Fully verify a v2 license key (MBS2.<payload>.<sig>) — Ed25519, verify-only
+// Core ไม่มี private key → เป็นไปไม่ได้ทางคณิตศาสตร์ที่จะสร้างลายเซ็นจากฝั่งนี้
+export function verifyLicenseKeyV2(key: string): LicenseVerifyResult {
+  const parsed = parseV2Key(key);
+  if (!parsed) {
+    return { valid: false, error: "Invalid v2 license key format" };
+  }
+
+  const publicKeys = getPublicKey();
+  if (publicKeys.length === 0) {
+    // fail closed — ไม่มี public key = ตรวจไม่ได้ = ไม่ยอมรับ
+    return { valid: false, error: "LICENSE_PUBLIC_KEY is not configured" };
+  }
+
+  if (!ed25519Verify(parsed.payloadB64, parsed.sigB64, publicKeys)) {
+    // log 1 บรรทัด: เฉพาะ tail ของลายเซ็น (ไม่ใช่ key material / payload)
+    console.warn(`license v2 rejected: signature_mismatch (sig …${parsed.sigB64.slice(-8)})`);
+    return {
+      valid: false,
+      error: "License signature verification failed",
+      reason: "signature_mismatch",
+    };
+  }
+
+  let payload: LicensePayload | null = null;
+  try {
+    const decoded = JSON.parse(base64UrlDecode(parsed.payloadB64).toString("utf8"));
+    if (decoded?.product === "micro-business-suite") payload = decoded as LicensePayload;
+  } catch {
+    payload = null;
+  }
+  if (!payload) {
+    return { valid: false, error: "License payload is malformed" };
+  }
+
+  return checkPayloadSemantics(payload);
+}
+
+// Dispatch ตาม prefix: MBS2. = v2 (Ed25519), MBS. = v1 (HMAC), อื่น ๆ = ปฏิเสธ
+// ใช้ที่จุดที่รับ key จากภายนอก (MBS_LICENSE_KEY, bridge VERIFY, company license_key)
+export function verifyLicenseKeyAuto(key: string): LicenseVerifyResult {
+  if (isV2Key(key)) return verifyLicenseKeyV2(key);
+  if (isV1Key(key)) return verifyLicenseKey(key, getSigningSalt());
+  return {
+    valid: false,
+    error: "unsupported_key_version",
+    reason: "unsupported_key_version",
+  };
+}
+
+// Verify the configured MBS_LICENSE_KEY — v2 (MBS2.) ไม่ต้องใช้ LICENSE_SALT
 export function verifyConfiguredLicense(): LicenseVerifyResult {
-  const salt = getSigningSalt();
   const key = process.env.MBS_LICENSE_KEY?.trim();
   if (!key) {
     return { valid: false, error: "MBS_LICENSE_KEY is not configured" };
   }
-  return verifyLicenseKey(key, salt);
+  if (isV2Key(key)) return verifyLicenseKeyV2(key);
+  return verifyLicenseKey(key, getSigningSalt());
 }
 
 // Fail fast if the configured license is missing / invalid / expired.

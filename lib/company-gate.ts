@@ -12,8 +12,7 @@ import { query } from "@/lib/db";
 import { getUserCompanyId } from "@/lib/auth";
 import { isSuperAdmin } from "@/lib/permissions";
 import {
-  verifyLicenseKey,
-  getSigningSalt,
+  verifyLicenseKeyAuto,
   type LicensePayload,
   type LicenseType,
 } from "@/lib/license";
@@ -110,8 +109,7 @@ export async function getCompanyGate(
   if (licenseKey) {
     let payload: LicensePayload | null = null;
     try {
-      const salt = getSigningSalt();
-      const result = verifyLicenseKey(licenseKey, salt);
+      const result = verifyLicenseKeyAuto(licenseKey);
       if (result.valid && result.payload) payload = result.payload;
     } catch {
       payload = null;

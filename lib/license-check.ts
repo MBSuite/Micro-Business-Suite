@@ -11,9 +11,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import {
-  verifyLicenseKey,
+  verifyLicenseKeyAuto,
   parseLicenseKey,
-  getSigningSalt,
   type LicensePayload,
   type LicenseType,
   type LicenseMode,
@@ -45,8 +44,7 @@ export interface LicenseCheckResult {
 // Core offline license verification
 export async function verifyLicense(licenseKey: string): Promise<LicenseCheckResult> {
   try {
-    const salt = getSigningSalt();
-    const result = verifyLicenseKey(licenseKey, salt);
+    const result = verifyLicenseKeyAuto(licenseKey);
 
     if (!result.valid || !result.payload) {
       return {

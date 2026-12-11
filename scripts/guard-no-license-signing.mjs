@@ -6,6 +6,9 @@
 //   1) ฟังก์ชันสร้าง license key (ชื่อ createLicense*Key) นอก allowlist
 //   2) crypto.createHmac ในไฟล์ที่มี license context นอก allowlist
 //      (lib/license.ts เป็น verify-only — hmac ในนั้นใช้ตรวจ signature ไม่ใช่ออก key)
+//   3) signing primitives (createPrivateKey( / crypto.sign( / .sign() ในไฟล์ที่มี
+//      license context นอก allowlist — CORE-002 S5: จับพฤติกรรม ไม่ใช่แค่ชื่อไฟล์
+//      (v2 = Ed25519 verify-only; private key ต้องอยู่ MBA เท่านั้น)
 //
 // Usage: node scripts/guard-no-license-signing.mjs [rootDir]
 //   ไม่ระบุ rootDir = สแกน repo นี้; ระบุ = สแกน directory นั้น (ใช้ทดสอบ fixture)
@@ -26,10 +29,15 @@ const SIGNING_ALLOWLIST = new Map([
 const HMAC_ALLOWLIST = new Map([
   ["lib/license.ts", "verify-only: hmac ใช้ตรวจ signature ของ key ที่ MBA ออก (verifyLicenseKey) ไม่ใช่ออก key"],
 ]);
+const SIGN_PRIMITIVE_ALLOWLIST = new Map([
+  ["tests/license-authority.test.mjs", "test fixture: generateKeyPair+sign Ed25519 ใน memory เพื่อพิสูจน์ว่า Core verify ได้ แต่ไม่มี private key จริง"],
+  ["lib/auth.ts", "false positive: .sign( เป็น jose JWT session token ไม่ใช่ license key (match เพราะมี type ชื่อ LicenseCheckResult)"],
+]);
 
 // สร้าง pattern แบบ dynamic เพื่อไม่ให้ guard ตัวเองโดน grep/scan ตัวเอง
 const SIGNING_FN = /createLicense\w*Key/;
 const CREATE_HMAC = /createHmac/;
+const SIGN_PRIMITIVE = /createPrivateKey\(|crypto\.sign\(|\.sign\(/;
 
 function* walk(dir) {
   for (const entry of readdirSync(dir)) {
@@ -63,6 +71,14 @@ for (const file of walk(ROOT)) {
     !SIGNING_ALLOWLIST.has(rel)
   ) {
     violations.push(`${rel}: พบ createHmac ที่ผูกกับ license — อาจเป็นการเซ็น key (อนุญาตเฉพาะไฟล์ใน HMAC_ALLOWLIST)`);
+  }
+  if (
+    SIGN_PRIMITIVE.test(src) &&
+    LICENSE_CONTEXT.test(src) &&
+    !SIGN_PRIMITIVE_ALLOWLIST.has(rel) &&
+    !SIGNING_ALLOWLIST.has(rel)
+  ) {
+    violations.push(`${rel}: พบ signing primitive (createPrivateKey/crypto.sign/.sign) ที่ผูกกับ license — Core ห้ามเซ็น (private key อยู่ MBA เท่านั้น)`);
   }
 }
 

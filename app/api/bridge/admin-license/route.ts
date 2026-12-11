@@ -3,10 +3,10 @@
 // Bridge เฉพาะงาน Admin License: เหลือ VERIFY อย่างเดียว
 //   ตั้งแต่ 2026-11-25 (LICENSE_STANDARD N1) license authority = Micro-Business-Admin (MBA)
 //   Core ไม่มีสิทธิ์เซ็น/ออก/ต่อ/ระงับ license อีกต่อไป — action เหล่านั้นตอบ 410
-//                          VERIFY ยังใช้ MBS_ADMIN_LICENSE_TOKEN + LICENSE_SALT ใน Core
+//                          VERIFY ยังใช้ MBS_ADMIN_LICENSE_TOKEN; v1 ใช้ LICENSE_SALT, v2 ใช้ LICENSE_PUBLIC_KEY
 import { NextResponse } from "next/server";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
-import { verifyLicenseKey, getSigningSalt } from "@/lib/license";
+import { verifyLicenseKeyAuto } from "@/lib/license";
 
 export const dynamic = "force-dynamic";
 
@@ -55,10 +55,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    // VERIFY — อ่านอย่างเดียว ใช้ LICENSE_SALT ใน Core (ห้าม copy algorithm ไป micro-admin)
+    // VERIFY — อ่านอย่างเดียว รองรับทั้ง v1 (MBS.) และ v2 (MBS2.)
     const key = String(body.key ?? "").trim();
-    if (!key.startsWith("MBS.")) return bad("key ต้องเป็น license key ที่ขึ้นต้นด้วย MBS.");
-    const result = verifyLicenseKey(key, getSigningSalt());
+    if (!key.startsWith("MBS.") && !key.startsWith("MBS2.")) {
+      return bad("key ต้องเป็น license key ที่ขึ้นต้นด้วย MBS. หรือ MBS2.");
+    }
+    const result = verifyLicenseKeyAuto(key);
     return NextResponse.json({
       success: true,
       action,
