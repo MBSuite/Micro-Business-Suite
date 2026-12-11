@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { createInvoiceRecord, createReminder, getCompanySettings, getNextInvoiceNumber } from "@/app/actions";
-import { roundThaiTaxAmount } from "@/lib/tax";
+import { roundThaiTaxAmount, resolveTaxProfile } from "@/lib/tax";
 import { canAccessAdmin } from "@/lib/core-standards";
 import { ensureRecurringBillingSchema } from "@/lib/recurring-schema";
 
@@ -90,6 +90,8 @@ export async function POST(req: Request) {
     const companyRes = await getCompanySettings();
     const vatRate = companyRes.success && companyRes.data?.vat_rate ? Number(companyRes.data.vat_rate) : 0;
     const isVatRegistered = companyRes.success && companyRes.data?.is_vat_registered;
+    const companyTaxProfile = resolveTaxProfile(companyRes.success ? (companyRes.data ?? null) : null);
+    const profileWhtRatePercent = companyTaxProfile.withholding?.defaultRatePercent ?? 3;
 
     for (const row of rows) {
       try {
@@ -131,7 +133,8 @@ export async function POST(req: Request) {
         }
 
         const gross = roundThaiTaxAmount(net + vatAmount);
-        const whtRate = Number(row.wht_rate || 3) / 100;
+        const whtRatePercent = Number(row.wht_rate ?? profileWhtRatePercent);
+        const whtRate = whtRatePercent / 100;
         const wht = roundThaiTaxAmount(gross * whtRate);
         const amountDue = roundThaiTaxAmount(gross - wht);
 
@@ -153,10 +156,10 @@ export async function POST(req: Request) {
         await query(
           `
             UPDATE journal_entries
-            SET description = CONCAT(COALESCE(description, ''), ' | Auto: Recurring WHT 3%')
+            SET description = CONCAT(COALESCE(description, ''), $2)
             WHERE reference_no = $1
           `,
-          [invoiceNumber]
+          [invoiceNumber, ` | Auto: Recurring WHT ${whtRatePercent}%`]
         );
 
         const invRow = await query("SELECT id FROM invoices WHERE invoice_number = $1 LIMIT 1", [invoiceNumber]);

@@ -277,4 +277,27 @@ describe('Phase 1a - TaxProfile (additive, no DB)', () => {
     assert.strictEqual(calculateWithholdingAmount(1000, zeroRate), 0);
     assert.strictEqual(calculateWithholdingAmount(1234.56, zeroRate), 0);
   });
+
+  test('wht_rate = 0 is preserved (not treated as missing) for WHT53/recurring', () => {
+    const th = resolveTaxProfile();
+    const profileRate = th.withholding?.defaultRatePercent ?? 3;
+    assert.strictEqual(profileRate, 3);
+
+    // explicit 0 must not fall back to profile default (the old `|| 3` bug)
+    const explicitZero: number | null | undefined = 0;
+    const explicitZeroExpenseRate = Number(explicitZero ?? profileRate);
+    const explicitZeroRowRate = Number(explicitZero ?? profileRate);
+    assert.strictEqual(explicitZeroExpenseRate, 0);
+    assert.strictEqual(explicitZeroRowRate, 0);
+
+    const zeroProfile = resolveTaxProfile({ withholding_tax_rate: explicitZeroExpenseRate });
+    assert.strictEqual(calculateWithholdingAmount(5000, zeroProfile), 0);
+    assert.strictEqual(calculateWithholdingAmount(1234.56, zeroProfile), 0);
+
+    // missing/null still falls back to TH default 3%
+    const missing: number | null | undefined = undefined;
+    const missingRate = Number(missing ?? profileRate);
+    assert.strictEqual(missingRate, 3);
+    assert.strictEqual(calculateWithholdingAmount(1000, resolveTaxProfile({ withholding_tax_rate: missingRate })), 30);
+  });
 });

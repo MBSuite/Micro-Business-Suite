@@ -108,7 +108,7 @@ export default function ExpensesPage() {
     tax_invoice_no: "",
     tax_invoice_date: "",
     vat_amount: "",
-    wht_rate: "3",
+    wht_rate: String(resolveTaxProfile(null).withholding?.defaultRatePercent ?? 3),
     wht_amount: "",
     net_amount: "",
     is_service: false,
@@ -193,7 +193,7 @@ export default function ExpensesPage() {
       tax_invoice_no: "",
       tax_invoice_date: "",
       vat_amount: "",
-      wht_rate: "3",
+      wht_rate: String(taxProfile.withholding?.defaultRatePercent ?? 3),
       wht_amount: "",
       net_amount: "",
       is_service: false,
@@ -558,7 +558,7 @@ export default function ExpensesPage() {
                     className="w-5 h-5 rounded border-violet-300 text-violet-600 focus:ring-violet-500"
                   />
                   <span className="text-sm font-bold text-violet-700">
-                    เป็นงานบริการ (ต้องหัก ณ ที่จ่าย 3%)
+                    {`เป็นงานบริการ (ต้องหัก ณ ที่จ่าย ${form.wht_rate}%)`}
                   </span>
                 </label>
 
@@ -587,10 +587,10 @@ export default function ExpensesPage() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-[10px] font-black uppercase tracking-widest text-violet-500">
-                        WHT หัก (3%)
+                        {`WHT หัก (${form.wht_rate}%)`}
                       </label>
                       <div className="h-11 w-full rounded-xl border border-violet-200 bg-violet-100 px-4 text-right text-sm font-bold flex items-center justify-end text-violet-700">
-                        ฿{((parseFloat(form.amount || '0') - parseFloat(form.vat_amount || '0')) * parseFloat(form.wht_rate || '3') / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        ฿{((parseFloat(form.amount || '0') - parseFloat(form.vat_amount || '0')) * parseFloat(form.wht_rate || String(taxProfile.withholding?.defaultRatePercent ?? 3)) / 100).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </div>
                     </div>
                   </div>

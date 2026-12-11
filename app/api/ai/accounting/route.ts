@@ -2,6 +2,8 @@
 import { NextResponse } from 'next/server';
 import { askGemini } from '../../../../services/aiAssistant';
 import { auth } from '@/lib/auth';
+import { getCompanySettings } from '@/app/actions';
+import { resolveTaxProfile } from '@/lib/tax';
 import fs from 'fs';
 import path from 'path';
 
@@ -16,6 +18,10 @@ export async function POST(request: Request) {
     if (typeof prompt !== 'string' || !prompt.trim()) {
       return NextResponse.json({ error: 'Prompt is required' }, { status: 400 });
     }
+
+    const companyRes = await getCompanySettings().catch(() => null);
+    const taxProfile = resolveTaxProfile(companyRes?.success ? (companyRes.data ?? null) : null);
+    const whtDefaultRate = taxProfile.withholding?.defaultRatePercent ?? 3;
 
     // 📂 อ่านข้อมูลกฎระเบียบและคู่มือภาษีของบริษัท (Context Injection)
     const coreRulesPath = path.join(process.cwd(), 'CORE_RULES.md');
@@ -63,12 +69,12 @@ export async function POST(request: Request) {
       - **คำแนะนำระดับบริษัทเติบโต (Growth Stage):** 
         - เราตั้งเป้า Gross Margin ขั้นต่ำที่ **35% - 40%** เพื่อให้ครอบคลุมค่าดำเนินการทางธุรกิจ (OPEX) และมีกระแสเงินสดเหลือไปต่อยอด
         - *ตัวอย่าง:* ทุน 10,000 อยากได้ Margin 35% -> Price = 10,000 / (1 - 0.35) = 15,384.62 บาท (กำไร 5,384.62 บาท)
-      - **การป้องกันกระแสเงินสด (WHT Cushion):** เผื่อคำนวณให้ผู้ใช้เห็นว่าถ้าโดนหักภาษี ณ ที่จ่ายไป 3% ยอดเงินสดรับเข้าจริง (Cash in hand) จะเหลือเท่าไหร่ และกำไรกระแสเงินสดจริงๆ จะเป็นอย่างไร
+      - **การป้องกันกระแสเงินสด (WHT Cushion):** เผื่อคำนวณให้ผู้ใช้เห็นว่าถ้าโดนหักภาษี ณ ที่จ่ายไป ${whtDefaultRate}% (ตามโปรไฟล์บริษัท) ยอดเงินสดรับเข้าจริง (Cash in hand) จะเหลือเท่าไหร่ และกำไรกระแสเงินสดจริงๆ จะเป็นอย่างไร
       - อธิบายให้กระชับ โชว์ตัวเลขให้เห็นภาพชัดเจน และเชียร์ให้ผู้ใช้กล้าเรียกราคาที่คู่ควรกับคุณภาพงาน!
 
       --- กฎเหล็กในการตอบคำถาม ---
       1. โมเดลธุรกิจเราคือ "ตัวกลาง (Intermediary)" รายได้คือส่วนต่างกำไรจากการขาย License/บริการ
-      2. ภาษีหัก ณ ที่จ่าย (WHT) สำหรับ License/บริการ ให้ใช้ **3%** เสมอ (ตาม BUSINESS_RULES.md)
+      2. ภาษีหัก ณ ที่จ่าย (WHT) สำหรับ License/บริการ ให้ใช้อัตราตามโปรไฟล์บริษัทปัจจุบัน = **${whtDefaultRate}%** (อ้างอิง company_settings.withholding_tax_rate; ถ้าไม่ตั้งใช้ TH default จาก TaxProfile)
       3. การบันทึกบัญชีต้องใช้รหัสให้ถูกต้อง: 
          - รายได้: 4110 | ลูกหนี้: 1121
          - ภาษีขาย: 2121 | ภาษีซื้อ: 1141

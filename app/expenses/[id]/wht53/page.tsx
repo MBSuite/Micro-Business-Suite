@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PrintButton from "./PrintButton";
+import { calculateWithholdingAmount, resolveTaxProfile } from "@/lib/tax";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ async function getExpenseData(id: string) {
     const expense = expRes.rows[0];
 
     const companyRes = await query(
-      `SELECT name, tax_id, address FROM company_settings WHERE company_id = $1 LIMIT 1`,
+      `SELECT name, tax_id, address, vat_rate, withholding_tax_rate, is_vat_registered, currency FROM company_settings WHERE company_id = $1 LIMIT 1`,
       [companyId]
     ).catch(() => ({ rows: [] as any[] }));
     const company = companyRes.rows[0] || {};
@@ -98,8 +99,25 @@ export default async function Wht53Page({ params }: { params: Promise<{ id: stri
 
   // Calculate WHT based on stored values or calculate from amount
   const netAmount = Number(expense.net_amount || expense.amount || 0);
-  const whtRate = Number(expense.wht_rate || 3);
-  const whtAmount = Number(expense.wht_amount || (netAmount * whtRate / 100));
+  const taxProfile = resolveTaxProfile({
+    vat_rate: company.vat_rate,
+    withholding_tax_rate: company.withholding_tax_rate,
+    is_vat_registered: company.is_vat_registered,
+    currency: company.currency,
+  });
+  const profileWhtRate = taxProfile.withholding?.defaultRatePercent ?? 3;
+  const whtRate = Number(expense.wht_rate ?? profileWhtRate);
+  const whtAmount = expense.wht_amount != null
+    ? Number(expense.wht_amount)
+    : calculateWithholdingAmount(
+        netAmount,
+        resolveTaxProfile({
+          vat_rate: company.vat_rate,
+          withholding_tax_rate: whtRate,
+          is_vat_registered: company.is_vat_registered,
+          currency: company.currency,
+        }),
+      );
 
   const issueDate = new Date(expense.expense_date || expense.created_at);
   const thaiDate = formatDateDisplay(expense.expense_date || expense.created_at, { formatLong: true });
