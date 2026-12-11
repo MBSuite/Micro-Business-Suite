@@ -15,6 +15,10 @@ import {
   getQuotation,
 } from "@/app/actions";
 import { useSearchParams } from "next/navigation";
+import {
+  resolveTaxProfile,
+  type CompanyTaxSettingsInput,
+} from "@/lib/tax";
 
 const PROFIT_OPTIONS = [10, 15, 20, 25, 30, 50, 100, 200];
 const DISCOUNT_OPTIONS = [0, 3, 5, 10, 15];
@@ -84,7 +88,7 @@ export default function NewInvoicePage() {
     date: new Date().toISOString().split("T")[0],
     dueDate: new Date(new Date().getTime() + 15 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
     items: [createEmptyItem()],
-    vatRate: 7,
+    vatRate: resolveTaxProfile(null).vat.ratePercent,
     isVatRegistered: true,
   });
 
@@ -149,6 +153,14 @@ export default function NewInvoicePage() {
 
       if (!companyRes.success) {
         console.error("Failed to load company settings");
+      } else {
+        // อัตรา VAT/การจดทะเบียนมาจากโปรไฟล์บริษัท (ไม่ hardcode 7%) — TAX-004
+        const profile = resolveTaxProfile((companyRes.data ?? null) as CompanyTaxSettingsInput | null);
+        setInvoiceData((prev) => ({
+          ...prev,
+          vatRate: profile.vat.ratePercent,
+          isVatRegistered: profile.isTaxRegistered,
+        }));
       }
 
       try {

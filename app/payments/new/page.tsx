@@ -13,7 +13,12 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { getContacts, createPayment } from "@/app/actions";
+import { getCompanySettings, getContacts, createPayment } from "@/app/actions";
+import {
+  resolveTaxProfile,
+  type CompanyTaxSettingsInput,
+  type ResolvedTaxProfile,
+} from "@/lib/tax";
 
 const LAST_PAYMENT_KEY = "lastPaymentId";
 let paymentListeners: Array<() => void> = [];
@@ -56,11 +61,13 @@ export default function NewPaymentPage() {
     amount: preFilledAmount || '',
     paymentMethod: 'Bank Transfer (โอนเงินผ่านธนาคาร)',
     description: preFilledRef ? `รับชำระตามใบแจ้งหนี้ #${preFilledRef}` : 'ชำระค่า License Software',
-    vatRate: 7,
+    vatRate: resolveTaxProfile(null).vat.ratePercent,
     whtRate: 0,
     isVatRegistered: true,
     isService: true
   });
+  // อัตรา VAT/การจดทะเบียนมาจากโปรไฟล์บริษัท (ไม่ hardcode 7%) — TAX-004
+  const [taxProfile, setTaxProfile] = useState<ResolvedTaxProfile>(() => resolveTaxProfile(null));
 
   useEffect(() => {
     const fetchData = async () => {
@@ -68,6 +75,28 @@ export default function NewPaymentPage() {
       if (contactRes.success) setContacts(contactRes.data!);
     };
     fetchData();
+  }, []);
+
+  useEffect(() => {
+    const fetchTaxProfile = async () => {
+      try {
+        const res = await getCompanySettings();
+        if (res.success) {
+          const profile = resolveTaxProfile((res.data ?? null) as CompanyTaxSettingsInput | null);
+          setTaxProfile(profile);
+          setFormData((prev) => ({
+            ...prev,
+            vatRate: profile.vat.ratePercent,
+            isVatRegistered: profile.isTaxRegistered,
+          }));
+        } else {
+          console.error("Failed to load company tax settings; using TH profile", res.error);
+        }
+      } catch (error) {
+        console.error("Failed to load company tax settings; using TH profile", error);
+      }
+    };
+    fetchTaxProfile();
   }, []);
 
   const amountNum = parseFloat(formData.amount) || 0;
@@ -199,7 +228,7 @@ export default function NewPaymentPage() {
               <div className="space-y-4 pb-6 border-b border-dashed border-gray-100">
                 <div className="flex justify-between items-center text-sm"><span className="text-gray-500">ยอดเงิน</span><span className="font-bold">฿{amountNum.toLocaleString()}</span></div>
                 <div className="flex justify-between items-center text-sm">
-                  <label className="flex items-center gap-2 cursor-pointer"><span className="text-gray-500">VAT (7%)</span><input type="checkbox" checked={formData.isVatRegistered} onChange={e => setFormData({ ...formData, isVatRegistered: e.target.checked })} /></label>
+                  <label className="flex items-center gap-2 cursor-pointer"><span className="text-gray-500">VAT ({taxProfile.vat.ratePercent}%)</span><input type="checkbox" checked={formData.isVatRegistered} onChange={e => setFormData({ ...formData, isVatRegistered: e.target.checked })} /></label>
                   <span className="font-bold text-purple-600">+ ฿{vatAmount.toLocaleString()}</span>
                 </div>
                 {whtAmount > 0 && <div className="flex justify-between items-center text-sm"><span className="text-red-500 font-bold">หัก ณ ที่จ่าย ({formData.whtRate}%)</span><span className="font-bold text-red-600">- ฿{whtAmount.toLocaleString()}</span></div>}

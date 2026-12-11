@@ -6,10 +6,15 @@ import Link from "next/link";
 import { AlertCircle, ArrowLeft, Calendar, CheckCircle2, Hash, Loader2, Plus, Save, ShoppingBag, Trash2, User, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
+  getCompanySettings,
   getContacts,
   getInvoiceItems,
   updateInvoice,
 } from "@/app/actions";
+import {
+  resolveTaxProfile,
+  type CompanyTaxSettingsInput,
+} from "@/lib/tax";
 
 const PROFIT_OPTIONS = [10, 15, 20, 25, 30, 50, 100, 200];
 const DISCOUNT_OPTIONS = [0, 3, 5, 10, 15];
@@ -44,7 +49,7 @@ export default function EditInvoiceClient({ invoice }: { invoice: any }) {
     dueDate: invoice.due_date || new Date().toISOString().split("T")[0],
     status: invoice.status || "draft",
     items: [] as InvoiceItem[],
-    vatRate: 7,
+    vatRate: resolveTaxProfile(null).vat.ratePercent,
     isVatRegistered: true,
   });
 
@@ -64,13 +69,26 @@ export default function EditInvoiceClient({ invoice }: { invoice: any }) {
   useEffect(() => {
     const fetchData = async () => {
       setFetching(true);
-      const [contactRes, itemsRes] = await Promise.all([
+      const [contactRes, itemsRes, companyRes] = await Promise.all([
         getContacts("invoice"),
         getInvoiceItems(invoice.id),
+        getCompanySettings(),
       ]);
 
       if (contactRes.success) {
         setContacts(contactRes.data || []);
+      }
+
+      // อัตรา VAT/การจดทะเบียนมาจากโปรไฟล์บริษัท (ไม่ hardcode 7%) — TAX-004
+      if (companyRes.success) {
+        const profile = resolveTaxProfile((companyRes.data ?? null) as CompanyTaxSettingsInput | null);
+        setInvoiceData((prev) => ({
+          ...prev,
+          vatRate: profile.vat.ratePercent,
+          isVatRegistered: profile.isTaxRegistered,
+        }));
+      } else {
+        console.error("Failed to load company tax settings; using TH profile", companyRes.error);
       }
 
       // Load existing items from DB

@@ -194,7 +194,7 @@ export default function FbPage() {
 
                 <div className="border-t border-violet-100 pt-3 space-y-1 text-sm">
                   <div className="flex justify-between"><span className="text-slate-500">ยอดรวม</span><span className="font-bold">฿{Number(order.subtotal || 0).toLocaleString(undefined,{minimumFractionDigits:2})}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">VAT 7%</span><span>฿{Number(order.vat || 0).toLocaleString(undefined,{minimumFractionDigits:2})}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">VAT</span><span>฿{Number(order.vat || 0).toLocaleString(undefined,{minimumFractionDigits:2})}</span></div>
                   <div className="flex justify-between font-black text-violet-600 text-lg"><span>รวม</span><span>฿{Number(order.total || 0).toLocaleString(undefined,{minimumFractionDigits:2})}</span></div>
                 </div>
 
