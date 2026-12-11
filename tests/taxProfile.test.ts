@@ -7,6 +7,7 @@ import {
   extractVatInclusive,
   validateVatAmount,
   resolveTaxProfile,
+  calculateWithholdingAmount,
 } from '../lib/tax';
 
 // --- Old (legacy) formulas captured from production code ---
@@ -264,5 +265,16 @@ describe('Phase 1a - TaxProfile (additive, no DB)', () => {
     const p = resolveTaxProfile({ is_vat_registered: false, vat_rate: 7 });
     assert.strictEqual(calculateVatExclusive(1000, p), 0);
     assert.strictEqual(calculateVatExclusive(1234.56, p), 0);
+  });
+
+  test('calculateWithholdingAmount uses profile rate and rounds to satang', () => {
+    const th = resolveTaxProfile();
+    assert.strictEqual(calculateWithholdingAmount(1000, th), 30);
+    assert.strictEqual(calculateWithholdingAmount(1234.56, th), 37.04);
+    assert.strictEqual(calculateWithholdingAmount(0, th), 0);
+
+    const zeroRate = resolveTaxProfile({ withholding_tax_rate: 0 });
+    assert.strictEqual(calculateWithholdingAmount(1000, zeroRate), 0);
+    assert.strictEqual(calculateWithholdingAmount(1234.56, zeroRate), 0);
   });
 });

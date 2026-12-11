@@ -6,6 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDateDisplay } from "@/lib/dateFormatter";
 import PrintButton from "../../preview/[id]/PrintButton";
+import { calculateWithholdingAmount, resolveTaxProfile } from "@/lib/tax";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ async function getInvoiceData(id: string) {
     const invoice = invRes.rows[0];
 
     const companyRes = await query(
-      `SELECT name, tax_id, address FROM company_settings WHERE company_id = $1 LIMIT 1`,
+      `SELECT name, tax_id, address, vat_rate, withholding_tax_rate, is_vat_registered, currency FROM company_settings WHERE company_id = $1 LIMIT 1`,
       [companyId]
     ).catch(() => ({ rows: [] as any[] }));
     const company = companyRes.rows[0] || {};
@@ -46,7 +47,13 @@ export default async function Wht50Page({ params }: { params: Promise<{ id: stri
   const { invoice, company } = data;
   const issueDate = new Date(invoice.created_on || invoice.created_at || invoice.issue_date);
   const netAmount = Number(invoice.net_amount || 0);
-  const whtAmount = data.invoice.invoice_number === "INV26-002" ? 0 : netAmount * 0.03;
+  const taxProfile = resolveTaxProfile({
+    vat_rate: company.vat_rate,
+    withholding_tax_rate: company.withholding_tax_rate,
+    is_vat_registered: company.is_vat_registered,
+    currency: company.currency,
+  });
+  const whtAmount = calculateWithholdingAmount(netAmount, taxProfile);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-12 print:bg-white print:p-0 md:px-0">

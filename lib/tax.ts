@@ -260,3 +260,21 @@ export function validateVatAmount(
     diff: roundTaxAmount(rawDiff, profile),
   };
 }
+
+/**
+ * Calculate withholding tax amount from a net amount using profile rate.
+ * Rate comes from profile.withholding.defaultRatePercent (percent points).
+ * Rounded to profile minor units (TH: satang, half-up). Returns 0 when rate is 0/null/disabled.
+ */
+export function calculateWithholdingAmount(
+  netAmount: number,
+  profile: ResolvedTaxProfile = resolveTaxProfile(),
+): number {
+  const net = Number(netAmount);
+  if (!Number.isFinite(net)) return 0;
+  const withholding = profile.withholding;
+  if (!withholding || withholding.enabled === false) return 0;
+  const rate = toFiniteNumber(withholding.defaultRatePercent);
+  if (rate === null || rate === 0) return 0;
+  return roundTaxAmount(net * (rate / 100), profile);
+}
