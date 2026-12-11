@@ -122,7 +122,7 @@
 - เพิ่ม `scripts/check-column-types.mjs` — สคริปต์ **อ่านอย่างเดียว** ตรวจ `information_schema` ของ 3 คอลัมน์ target, exit code 0 = ตรงแล้ว, 1 = ต้องตรวจ, 2 = เชื่อมต่อไม่ได้
 - เพิ่ม npm script: `check:column-types` (เดิม)
 - เพิ่ม `scripts/apply-column-type-fix.mjs` — ตัวรันเดียวที่แตะไฟล์ใน `migrations/manual/` ได้; gate: env `MBS_ALLOW_COLUMN_TYPE_CHANGE=1` + พิมพ์ชื่อ DB ยืนยัน + รัน `check-column-types` ก่อน/หลัง
-- เพิ่ม `tests/migration-safety.test.mjs` — สแกนทุกไฟล์ใน `migrations/` และ fail ถ้าเจอ `ALTER COLUMN ... TYPE` ที่ไม่มีทั้ง `CREATE TABLE` และ `IF EXISTS` ในไฟล์เดียวกัน
+- เพิ่ม `tests/migration-safety.test.mjs` — สแกนทุกไฟล์ใน `migrations/` และ fail ถ้าเจอ `ALTER COLUMN ... TYPE` ที่ไม่มีทั้ง `CREATE TABLE` และ `IF EXISTS`, หรือ backup อยู่หลัง `ALTER` ในไฟล์เดียวกัน
 
 **ยังไม่ได้ทำ:** ยังไม่ได้เชื่อมต่อฐานข้อมูลใด ๆ เพื่อยืนยันชนิดคอลัมน์จริง (ไม่มี/env ไม่ได้เปิดเผย `DATABASE_URL`) — ต้องรัน `npm run check:column-types` บนฐานข้อมูลเป้าหมายก่อนตัดสินใจ
 

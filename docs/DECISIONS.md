@@ -12,6 +12,15 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-11] ตรวจตำแหน่ง backup ก่อน ALTER ใน validator migration-safety (TASK-DB-002)
+
+- Context: `tests/migration-safety.test.mjs` ยังตรวจว่ามี backup (`CREATE TABLE ... AS TABLE`) ของตารางเดียวกัน แต่ไม่ตรวจตำแหน่งว่า backup ต้องอยู่ก่อน `ALTER COLUMN ... TYPE` ในไฟล์เดียวกัน; fixture ที่วาง `ALTER` ก่อน `CREATE TABLE ... AS TABLE` ยังคืน violations ว่าง (ช่องโหว่จาก AUDIT-SAFETY-DB-review3 ข้อ 3)
+- Decision: ทุก `ALTER COLUMN ... TYPE` ต้องมี `CREATE TABLE ... AS TABLE <table>` ของตารางเดียวกัน และต้องอยู่ก่อน `ALTER` ในไฟล์เดียวกัน; ถ้า backup อยู่หลัง ALTER จะเป็น violation ที่ระบุ `table.column` + "backup after ALTER"; เพิ่ม negative fixture (ALTER ก่อน backup) และ positive fixture (backup ก่อน)
+- Alternatives considered: (1) ตรวจแบบ per-file boolean (rejected: ไม่ปิดลำดับ) (2) ใช้ pg_dump เป็น backup (rejected: rollback ไม่ได้จาก backup table ที่สร้างโดย migration)
+- Why this was chosen: backup ต้องถูกสร้างก่อน ALTER เพื่อให้มีจุดกู้คืนเมื่อ ALTER ล้มเหลว; ตรวจอย่าง per-ALTER/per-table ตามหลักฐานเดิม
+- Impacted files/modules: `tests/migration-safety.test.mjs`, `docs/RUNBOOK_COLUMN_TYPE_CHANGE.md`, `docs/AUDIT-CHECKLIST.md`
+- Rollback plan: revert ด้วย git (ไฟล์ test เป็น static analysis ของ fixture ใน tmpdir ไม่มีผลต่อ DB)
+
 ### [2026-12-10] ห้าม migration อ้าง safety ที่ไม่มีโค้ดรองรับ (TASK-DB-001)
 
 - Context: `migrations/fix_column_types.sql` มีคอมเมนต์ว่า "Safety: Creates backup tables before altering columns" แต่จริงไม่มี `CREATE TABLE` backup ไฟล์ใด; ไฟล์นี้ถูกเพิ่มใน `FILES` ของ `scripts/bootstrap-init-db.mjs` (รันอัตโนมัติ) ขณะที่คู่ `fix_column_types_date_timestamp.sql` ถูกถอดออกจาก runner; rollback เป็น comment "restore ทั้ง DB"

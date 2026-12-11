@@ -31,7 +31,7 @@ function parseAlterItems(src) {
   let m;
   const re = new RegExp(ALTER_RE.source, ALTER_RE.flags);
   while ((m = re.exec(src)) !== null) {
-    items.push({ table: m[1], column: m[2], raw: m[0] });
+    items.push({ table: m[1], column: m[2], raw: m[0], index: m.index });
   }
   return items;
 }
@@ -55,30 +55,23 @@ function hasGuardFor(src, table, column) {
   return hasIfExists && hasInfoSchema && hasTable && hasColumn && pairRe.test(src);
 }
 
-function findBackupNameFor(src, table) {
-  // Pattern 1: literal SQL — CREATE TABLE [IF NOT EXISTS] <bak> AS TABLE <table>
-  const literal = new RegExp(
-    `CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?([a-zA-Z_][\\w]*)\\s+AS\\s+TABLE\\s+${table}\\b`,
-    "i",
-  );
-  let m = src.match(literal);
-  if (m) return m[1];
-
-  // Pattern 2: dynamic SQL — format('CREATE TABLE IF NOT EXISTS %I AS TABLE %I', '<bak>', '<table>')
-  const dyn = new RegExp(
-    `CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?%I\\s+AS\\s+TABLE\\s+%I'\\s*,\\s*'([a-zA-Z_][\\w]*)'\\s*,\\s*'${table}'`,
-    "i",
-  );
-  m = src.match(dyn);
-  if (m) return m[1];
-
-  // Pattern 3: looser format() capture (arguments in order: backup, table)
-  const dynLoose = new RegExp(
-    `format\\(\\s*'CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?%I\\s+AS\\s+TABLE\\s+%I'\\s*,\\s*'([a-zA-Z_][\\w]*)'\\s*,\\s*'${table}'\\s*\\)`,
-    "i",
-  );
-  m = src.match(dynLoose);
-  return m ? m[1] : null;
+// Find every `CREATE TABLE ... AS TABLE <table>` statement (literal or format())
+// and return `{ name, index }` for each, so the position vs ALTER can be checked.
+function findBackupCreateMatches(src, table) {
+  const out = [];
+  const t = table.toLowerCase();
+  // Pattern A: CREATE TABLE [IF NOT EXISTS] <bak> AS TABLE <table>
+  const reA = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][\w]*)\s+AS\s+TABLE\s+([a-zA-Z_][\w]*)/gi;
+  let m;
+  while ((m = reA.exec(src)) !== null) {
+    if (m[2].toLowerCase() === t) out.push({ name: m[1], index: m.index });
+  }
+  // Pattern B: '... %I AS TABLE %I', '<bak>', '<table>'
+  const reB = /'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?%I\s+AS\s+TABLE\s+%I'\s*,\s*'([a-zA-Z_][\w]*)'\s*,\s*'([a-zA-Z_][\w]*)'/gi;
+  while ((m = reB.exec(src)) !== null) {
+    if (m[2].toLowerCase() === t) out.push({ name: m[1], index: m.index });
+  }
+  return out;
 }
 
 function rollbackReferencesBackup(rollbackSrc, backupName, table, column) {
@@ -136,8 +129,11 @@ export function validateMigrationSafety(sqlFiles, opts = {}) {
     const rollbackFiles = findRollbackSources(sqlFiles, file.rel);
     for (const a of alters) {
       const guardOk = hasGuardFor(file.src, a.table, a.column);
-      const backupName = findBackupNameFor(file.src, a.table);
-      const backupOk = !!backupName;
+      const backups = findBackupCreateMatches(file.src, a.table);
+      const backupOk = backups.length > 0;
+      const backupName = backupOk ? backups[0].name : null;
+      // Position rule: the backup `CREATE TABLE ... AS TABLE <table>` must appear before the ALTER in the same file
+      const backupBeforeAlter = backups.some((b) => b.index < a.index);
       const rollbackOk = backupOk && rollbackFiles.some((rf) => rollbackReferencesBackup(rf.src, backupName, a.table, a.column));
 
       if (!guardOk) {
@@ -145,6 +141,9 @@ export function validateMigrationSafety(sqlFiles, opts = {}) {
       }
       if (!backupOk) {
         violations.push(`${file.rel}: ${a.table}.${a.column} มี ALTER COLUMN ... TYPE แต่ไม่มี CREATE TABLE ... AS TABLE ${a.table} (backup)`);
+      }
+      if (backupOk && !backupBeforeAlter) {
+        violations.push(`${file.rel}: ${a.table}.${a.column} backup after ALTER (backup ${backupName} ต้องมีตำแหน่งก่อน ALTER — CREATE TABLE ... AS TABLE ${a.table} ต้องอยู่ก่อน ALTER)`);
       }
       if (backupOk && !rollbackOk) {
         violations.push(`${file.rel}: ${a.table}.${a.column} มี backup ${backupName} แต่ไม่มี rollback ใน migrations/manual/ ที่อ้าง backup/table/column เดียวกัน`);
@@ -240,4 +239,54 @@ SELECT 'expenses_bak_test expenses amount';
     violations.some((v) => v.includes("expense_date") && (v.includes("guard") || v.includes("rollback"))),
     `violations: ${violations.join("\n")}`,
   );
+});
+
+test("migration-safety NEGATIVE: backup after ALTER must fail (position rule)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mbs-migsafe-"));
+  const manual = join(dir, "migrations", "manual");
+  mkdirSync(manual, { recursive: true });
+  // ALTER ก่อน CREATE TABLE ... AS TABLE backup (ตำแหน่งผิด)
+  writeFileSync(join(manual, "bad_backup_after_alter.sql"), `
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='expenses' AND column_name='expense_date'
+               AND data_type IN ('character varying','text')) THEN
+    EXECUTE 'ALTER TABLE expenses ALTER COLUMN expense_date TYPE DATE USING expense_date::date';
+    EXECUTE format('CREATE TABLE IF NOT EXISTS %I AS TABLE %I', 'expenses_bak_neg', 'expenses');
+  END IF;
+END $$;
+`);
+  const files = loadSqlFilesFromDir(join(dir, "migrations"), dir);
+  const violations = validateMigrationSafety(files, { manualDirPrefix: "migrations/manual/" });
+  assert.ok(violations.length > 0, "expected validator to fail");
+  assert.ok(
+    violations.some((v) => v.includes("expenses.expense_date") && v.includes("backup after ALTER")),
+    `violations: ${violations.join("\n")}`,
+  );
+});
+
+test("migration-safety POSITIVE: backup before ALTER passes (position rule)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mbs-migsafe-"));
+  const manual = join(dir, "migrations", "manual");
+  mkdirSync(manual, { recursive: true });
+  // backup ก่อน ALTER (ตำแหน่งถูกต้อง)
+  writeFileSync(join(manual, "pos_backup_before_alter.sql"), `
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name='expenses' AND column_name='expense_date'
+               AND data_type IN ('character varying','text')) THEN
+    EXECUTE format('CREATE TABLE IF NOT EXISTS %I AS TABLE %I', 'expenses_bak_pos', 'expenses');
+    EXECUTE 'ALTER TABLE expenses ALTER COLUMN expense_date TYPE DATE USING expense_date::date';
+  END IF;
+END $$;
+`);
+  writeFileSync(join(manual, "pos_backup_before_alter_rollback.sql"), `
+-- rollback for pos_backup_before_alter
+SELECT 'expenses_bak_pos' AS bak, 'expenses' AS tbl, 'expense_date' AS col;
+`);
+  const files = loadSqlFilesFromDir(join(dir, "migrations"), dir);
+  const violations = validateMigrationSafety(files, { manualDirPrefix: "migrations/manual/" });
+  assert.deepEqual(violations, [], `violations: ${violations.join("\n")}`);
 });
