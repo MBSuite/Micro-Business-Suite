@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { query } from "@/lib/db";
 import { askGemini } from "@/services/aiAssistant";
-import { roundThaiTaxAmount } from "@/lib/tax";
+import {
+  resolveTaxProfile,
+  validateVatAmount,
+  type CompanyTaxSettingsInput,
+} from "@/lib/tax";
 import { getCurrentMonthPL } from "@/lib/reports";
 import { TaxCalendarAlerts } from "@/lib/taxAutomator";
 
@@ -114,28 +118,37 @@ async function checkUnbalancedJournals(): Promise<AuditFinding[]> {
 
 async function checkVatMismatch(): Promise<AuditFinding[]> {
   const findings: AuditFinding[] = [];
-  const vatRate = 0.07;
   try {
-    // net_amount is double precision; cast to numeric for precise rounding
+    // Read candidate invoices, then validate each against its own company profile.
     const { rows } = await query(
-      `SELECT id, invoice_number, net_amount, vat_amount
+      `SELECT id, invoice_number, net_amount, vat_amount, company_id
        FROM invoices
-       WHERE status != 'cancelled' AND vat_amount > 0
-         AND ABS((vat_amount::numeric) - ROUND((net_amount::numeric) * $1, 2)) > 0.01
-       LIMIT 10`,
-      [vatRate]
+       WHERE status != 'cancelled' AND vat_amount > 0`
     );
     for (const r of rows) {
-      const expected = roundThaiTaxAmount(Number(r.net_amount) * vatRate);
+      const companySettingsRes = await query(
+        `SELECT vat_rate, withholding_tax_rate, is_vat_registered, currency
+         FROM company_settings
+         WHERE company_id = $1
+         LIMIT 1`,
+        [r.company_id],
+      );
+      const companySettings = (companySettingsRes.rows[0] ?? null) as CompanyTaxSettingsInput | null;
+      const profile = resolveTaxProfile(companySettings);
+      const vatCheck = validateVatAmount(Number(r.net_amount), Number(r.vat_amount), profile);
+      if (vatCheck.isValid) continue;
+
+      const expected = vatCheck.expectedVat;
       findings.push({
         severity: "warning",
         category: "vat",
-        title: "VAT ไม่ตรงกับ 7%",
+        title: `VAT ไม่ตรงกับ ${profile.vat.ratePercent}%`,
         detail: `ใบแจ้งหนี้ ${r.invoice_number}: ยอดภาษี ${r.vat_amount} บาท แต่ควรเป็น ${expected} บาท (จาก net ${r.net_amount})`,
         reference_id: r.id,
         reference_label: r.invoice_number,
         dedup_key: `vat-mismatch-inv-${r.id}`,
       });
+      if (findings.length >= 10) break;
     }
   } catch (e) {}
   return findings;

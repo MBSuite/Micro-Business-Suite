@@ -3,6 +3,7 @@ import { query } from "@/lib/db";
 import { auth, getUserCompanyId } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import EditQuotationClient from "./EditQuotationClient";
+import { resolveTaxProfile, type CompanyTaxSettingsInput, type ResolvedTaxProfile } from "@/lib/tax";
 
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +39,20 @@ async function getQuotation(id: string) {
   }
 }
 
+async function getTaxProfile(): Promise<ResolvedTaxProfile> {
+  const session = await auth();
+  const companyId = session?.user?.id ? await getUserCompanyId(session.user.id) : null;
+  if (!companyId) return resolveTaxProfile(null);
+
+  const res = await query(`
+    SELECT vat_rate, withholding_tax_rate, is_vat_registered, currency
+    FROM company_settings
+    WHERE company_id = $1
+    LIMIT 1
+  `, [companyId]);
+  return resolveTaxProfile((res.rows[0] ?? null) as CompanyTaxSettingsInput | null);
+}
+
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const quotation = await getQuotation(id);
@@ -46,5 +61,6 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
     notFound();
   }
 
-  return <EditQuotationClient quotation={quotation} />;
+  const taxProfile = await getTaxProfile();
+  return <EditQuotationClient quotation={quotation} taxProfile={taxProfile} />;
 }

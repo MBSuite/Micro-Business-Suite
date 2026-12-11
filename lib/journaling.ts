@@ -5,6 +5,7 @@
 // =====================================================
 
 import { query } from "@/lib/db";
+import { TH_TAX_PROFILE } from "@/lib/tax";
 
 type Queryable = {
   query: (text: string, params?: any[]) => Promise<{ rows: any[] }>;
@@ -354,7 +355,8 @@ export async function createSalesJournalEntry(
   invoiceDate: string,
   db: Queryable = { query },
   isService: boolean = false,
-  companyId?: number
+  companyId?: number,
+  vatRate: number = TH_TAX_PROFILE.vat.ratePercent,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const saleEntry = await createJournalEntry({
@@ -383,10 +385,10 @@ export async function createSalesJournalEntry(
         debit_account_id: COA_ACCOUNTS.ACCOUNTS_RECEIVABLE,
         credit_account_id: vatAccountId,
         amount: vatAmount,
-        vat_rate: 7,
+        vat_rate: vatRate,
         vat_amount: vatAmount,
         document_number: invoiceNumber,
-        notes: `VAT 7% - Customer ID: ${customerId}`
+        notes: `VAT ${vatRate}% - Customer ID: ${customerId}`
       }, db, companyId);
     }
     
@@ -465,7 +467,8 @@ export async function createExpenseJournalEntry(
   expenseDate: string,
   withholdingAmount: number = 0,
   db: Queryable = { query },
-  companyId?: number
+  companyId?: number,
+  vatRate: number = TH_TAX_PROFILE.vat.ratePercent,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const categoryAccountMap: Record<string, number> = {
@@ -507,7 +510,9 @@ export async function createExpenseJournalEntry(
         debit_account_id: COA_ACCOUNTS.INPUT_VAT,
         credit_account_id: COA_ACCOUNTS.ACCOUNTS_PAYABLE,
         amount: vatAmount,
-        document_number: `EXP-${expenseId}`
+        vat_rate: vatRate,
+        vat_amount: vatAmount,
+        document_number: `EXP-${expenseId}`,
       }, db, companyId);
     }
 

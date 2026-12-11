@@ -144,6 +144,7 @@ export function resolveTaxProfile(
   }
 
   const vatRateOverride = toFiniteNumber(settings?.vat_rate);
+  const withholdingRateOverride = toFiniteNumber(settings?.withholding_tax_rate);
   const currencyCode = typeof settings?.currency === 'string' && settings.currency.trim() !== ''
     ? settings.currency.trim().toUpperCase()
     : base.currency.code;
@@ -160,6 +161,12 @@ export function resolveTaxProfile(
       ...base.vat,
       ratePercent: vatRateOverride ?? base.vat.ratePercent,
     },
+    withholding: base.withholding
+      ? {
+          ...base.withholding,
+          defaultRatePercent: withholdingRateOverride ?? base.withholding.defaultRatePercent,
+        }
+      : base.withholding,
     isTaxRegistered,
     source: settings ? 'company-settings' : 'country-default',
   };
@@ -216,11 +223,14 @@ export function calculateVatExclusive(
  */
 export function extractVatInclusive(
   grossAmount: number,
-  profile: Pick<TaxProfile, 'rounding' | 'vat'> = TH_TAX_PROFILE,
+  profile: Pick<TaxProfile, 'rounding' | 'vat'> & { isTaxRegistered?: boolean } = TH_TAX_PROFILE,
 ): { netAmount: number; vatAmount: number } {
   const gross = Number(grossAmount);
   if (!Number.isFinite(gross)) {
     return { netAmount: 0, vatAmount: 0 };
+  }
+  if (profile.isTaxRegistered === false) {
+    return { netAmount: roundTaxAmount(gross, profile), vatAmount: 0 };
   }
   const rate = Number(profile.vat.ratePercent);
   if (!Number.isFinite(rate) || rate <= -100) {

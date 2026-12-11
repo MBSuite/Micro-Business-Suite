@@ -42,8 +42,14 @@ import {
   deleteExpense,
   getExpenses,
 } from "@/app/expense-actions";
-import { getContacts } from "@/app/actions";
+import { getCompanySettings, getContacts } from "@/app/actions";
 import { EXPENSE_CATEGORIES, EXPENSE_CLASSIFICATIONS } from "@/lib/expenses";
+import {
+  extractVatInclusive,
+  resolveTaxProfile,
+  type CompanyTaxSettingsInput,
+  type ResolvedTaxProfile,
+} from "@/lib/tax";
 
 const THAI_MONTHS = [
   "",
@@ -85,6 +91,7 @@ export default function ExpensesPage() {
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
   const [showForm, setShowForm] = useState(false);
+  const [taxProfile, setTaxProfile] = useState<ResolvedTaxProfile>(() => resolveTaxProfile(null));
   const [status, setStatus] = useState<{ type: "success" | "error" | null; message: string }>({
     type: null,
     message: "",
@@ -137,6 +144,23 @@ export default function ExpensesPage() {
     };
 
     fetchVendors();
+  }, []);
+
+  useEffect(() => {
+    const fetchTaxProfile = async () => {
+      try {
+        const res = await getCompanySettings();
+        if (res.success) {
+          setTaxProfile(resolveTaxProfile((res.data ?? null) as CompanyTaxSettingsInput | null));
+        } else {
+          console.error("Failed to load company tax settings; using TH profile", res.error);
+        }
+      } catch (error) {
+        console.error("Failed to load company tax settings; using TH profile", error);
+      }
+    };
+
+    fetchTaxProfile();
   }, []);
 
   const prevMonth = () => {
@@ -368,13 +392,13 @@ export default function ExpensesPage() {
                   value={form.amount}
                   onChange={(e) => {
                     const amount = parseFloat(e.target.value) || 0;
-                    const vatAmount = (amount * 7 / 107).toFixed(2); // VAT 7% included
+                    const vatAmount = extractVatInclusive(amount, taxProfile).vatAmount.toFixed(2); // VAT included
                     setForm({ ...form, amount: e.target.value, vat_amount: vatAmount });
                   }}
                   placeholder="0.00"
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-right text-sm font-semibold outline-none focus:border-rose-400"
                 />
-                <p className="text-[10px] text-slate-400">ระบบคำนวณ VAT 7% ให้อัตโนมัติ</p>
+                <p className="text-[10px] text-slate-400">ระบบคำนวณ VAT {taxProfile.vat.ratePercent}% ให้อัตโนมัติ</p>
               </div>
 
               <ThaiDateInput
@@ -477,7 +501,9 @@ export default function ExpensesPage() {
                               const origAmt = parseFloat(e.target.value) || 0;
                               const rate = parseFloat(form.exchange_rate) || 0;
                               const thbAmount = rate > 0 ? (origAmt * rate).toFixed(2) : form.amount;
-                              const vat = rate > 0 ? ((origAmt * rate) * 7 / 107).toFixed(2) : form.vat_amount;
+                              const vat = rate > 0
+  ? extractVatInclusive(origAmt * rate, taxProfile).vatAmount.toFixed(2)
+  : form.vat_amount;
                               setForm({ ...form, original_amount: e.target.value, amount: thbAmount, vat_amount: vat });
                             }}
                             placeholder="0.00"
@@ -499,7 +525,9 @@ export default function ExpensesPage() {
                             const rate = parseFloat(e.target.value) || 0;
                             const origAmt = parseFloat(form.original_amount) || 0;
                             const thbAmount = origAmt > 0 && rate > 0 ? (origAmt * rate).toFixed(2) : form.amount;
-                            const vat = origAmt > 0 && rate > 0 ? ((origAmt * rate) * 7 / 107).toFixed(2) : form.vat_amount;
+                            const vat = origAmt > 0 && rate > 0
+  ? extractVatInclusive(origAmt * rate, taxProfile).vatAmount.toFixed(2)
+  : form.vat_amount;
                             setForm({ ...form, exchange_rate: e.target.value, amount: thbAmount, vat_amount: vat });
                           }}
                           placeholder="เช่น 35.50"

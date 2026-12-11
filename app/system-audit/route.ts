@@ -9,6 +9,7 @@ import { query } from '@/lib/db';
 import { auth, getUserCompanyId } from '@/lib/auth';
 import { canAccessAdmin } from '@/lib/core-standards';
 import { createSalesJournalEntry, createExpenseJournalEntry, COA_ACCOUNTS } from '@/lib/journaling';
+import { resolveTaxProfile, type CompanyTaxSettingsInput, type ResolvedTaxProfile } from '@/lib/tax';
 
 export async function GET(request: NextRequest) {
   if (process.env.SYSTEM_AUDIT_ENABLED !== 'true') {
@@ -55,8 +56,20 @@ export async function GET(request: NextRequest) {
   }
 }
 
+async function getTaxProfile(companyId: number): Promise<ResolvedTaxProfile> {
+  const { rows } = await query(`
+    SELECT vat_rate, withholding_tax_rate, is_vat_registered, currency
+    FROM company_settings
+    WHERE company_id = $1
+    LIMIT 1
+  `, [companyId]);
+  return resolveTaxProfile((rows[0] ?? null) as CompanyTaxSettingsInput | null);
+}
+
 async function testInvoiceJournal(companyId: number) {
   console.log('🧪 Testing Invoice Journal Entry Creation...');
+  const profile = await getTaxProfile(companyId);
+  const vatRate = profile.vat.ratePercent;
   
   // Test Data
   const testInvoice = {
@@ -91,7 +104,7 @@ async function testInvoiceJournal(companyId: number) {
       credit_account_id: COA_ACCOUNTS.VAT_PAYABLE,
       amount: testInvoice.vatAmount,
       journal_type: 'sales',
-      vat_rate: 7,
+      vat_rate: vatRate,
       vat_amount: testInvoice.vatAmount
     }
   ];
@@ -111,7 +124,8 @@ async function testInvoiceJournal(companyId: number) {
       testInvoice.invoiceDate,
       undefined,
       false,
-      companyId
+      companyId,
+      vatRate,
     );
     
     if (journalResult.success) {
@@ -135,6 +149,7 @@ async function testInvoiceJournal(companyId: number) {
           credit_account_id: row.credit_account_id,
           amount: parseFloat(row.amount),
           vat_amount: parseFloat(row.vat_amount || 0),
+          vat_rate: parseFloat(row.vat_rate || 0),
           document_number: row.document_number
         }))
       });
@@ -169,6 +184,8 @@ async function testInvoiceJournal(companyId: number) {
 
 async function testExpenseJournal(companyId: number) {
   console.log('🧪 Testing Expense Journal Entry Creation...');
+  const profile = await getTaxProfile(companyId);
+  const vatRate = profile.vat.ratePercent;
   
   // Test Data
   const testExpense = {
@@ -195,7 +212,7 @@ async function testExpenseJournal(companyId: number) {
       credit_account_id: COA_ACCOUNTS.ACCOUNTS_PAYABLE,
       amount: testExpense.vatAmount,
       journal_type: 'purchase',
-      vat_rate: 7,
+      vat_rate: vatRate,
       vat_amount: testExpense.vatAmount
     }
   ];
@@ -214,7 +231,8 @@ async function testExpenseJournal(companyId: number) {
       testExpense.expenseDate,
       0,
       undefined,
-      companyId
+      companyId,
+      vatRate,
     );
     
     if (journalResult.success) {
@@ -238,6 +256,7 @@ async function testExpenseJournal(companyId: number) {
           credit_account_id: row.credit_account_id,
           amount: parseFloat(row.amount),
           vat_amount: parseFloat(row.vat_amount || 0),
+          vat_rate: parseFloat(row.vat_rate || 0),
           document_number: row.document_number
         }))
       });

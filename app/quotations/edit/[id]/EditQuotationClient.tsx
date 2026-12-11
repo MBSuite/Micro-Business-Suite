@@ -17,8 +17,15 @@ import {
 
 import { updateQuotation, getProducts } from "@/app/actions";
 import { useRouter } from "next/navigation";
+import { calculateVatExclusive, type ResolvedTaxProfile } from "@/lib/tax";
 
-export default function EditQuotationClient({ quotation }: { quotation: any }) {
+export default function EditQuotationClient({
+  quotation,
+  taxProfile,
+}: {
+  quotation: any;
+  taxProfile: ResolvedTaxProfile;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
@@ -96,7 +103,7 @@ export default function EditQuotationClient({ quotation }: { quotation: any }) {
     
     setIsSaving(true);
     const subtotal = calculateTotal();
-    const vatAmount = includeVat ? (subtotal * 0.07) : 0;
+    const vatAmount = includeVat ? calculateVatExclusive(subtotal, taxProfile) : 0;
     const netAmount = subtotal + vatAmount;
 
     // Append recurring label ONLY if it's not already there? 
@@ -124,6 +131,11 @@ export default function EditQuotationClient({ quotation }: { quotation: any }) {
       alert("เกิดข้อผิดพลาด: " + res.error);
     }
   };
+
+  const renderedSubtotal = calculateTotal();
+  const renderedVat = includeVat ? calculateVatExclusive(renderedSubtotal, taxProfile) : 0;
+  const renderedTotal = renderedSubtotal + renderedVat;
+  const satangFormat = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 
   return (
     <main className="p-6 md:p-8 min-h-screen bg-[#f4f6f9]">
@@ -300,16 +312,16 @@ export default function EditQuotationClient({ quotation }: { quotation: any }) {
                 <div className="space-y-3">
                    <div className="flex justify-between items-center text-xs font-bold text-gray-500">
                       <span>Subtotal</span>
-                      <span className="text-slate-900 font-black">฿{calculateTotal().toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="text-slate-900 font-black">฿{renderedSubtotal.toLocaleString(undefined, satangFormat)}</span>
                    </div>
                    <div className="flex justify-between items-center">
-                      <span className="text-xs font-bold text-gray-500">VAT 7%</span>
-                      <span className="text-sm font-black text-blue-600">฿{(calculateTotal() * 0.07).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="text-xs font-bold text-gray-500">VAT {taxProfile.vat.ratePercent}%</span>
+                      <span className="text-sm font-black text-blue-600">฿{renderedVat.toLocaleString(undefined, satangFormat)}</span>
                    </div>
                    <div className="h-px bg-gray-100 my-4" />
                    <div className="flex justify-between items-end">
                       <span className="text-xs font-black text-blue-600 uppercase tracking-widest mb-1">Grand Total</span>
-                      <span className="text-3xl font-black text-gray-900 tracking-tighter">฿{(calculateTotal() * 1.07).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="text-3xl font-black text-gray-900 tracking-tighter">฿{renderedTotal.toLocaleString(undefined, satangFormat)}</span>
                    </div>
                 </div>
              </div>

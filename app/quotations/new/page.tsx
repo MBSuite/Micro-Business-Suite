@@ -21,8 +21,14 @@ type Contact = {
   phone?: string;
 };
 
-import { createQuotation, getNextQuotationNumber } from "@/app/actions";
+import { createQuotation, getCompanySettings, getNextQuotationNumber } from "@/app/actions";
 import { useRouter } from "next/navigation";
+import {
+  calculateVatExclusive,
+  resolveTaxProfile,
+  type CompanyTaxSettingsInput,
+  type ResolvedTaxProfile,
+} from "@/lib/tax";
 
 export default function NewQuotationPage() {
   const router = useRouter();
@@ -35,6 +41,7 @@ export default function NewQuotationPage() {
   const [notes, setNotes] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [includeVat, setIncludeVat] = useState(true);
+  const [taxProfile, setTaxProfile] = useState<ResolvedTaxProfile>(() => resolveTaxProfile(null));
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringInterval, setRecurringInterval] = useState("monthly");
 
@@ -86,9 +93,22 @@ export default function NewQuotationPage() {
         console.error("Failed to load next quotation number", error);
       }
     };
+    const loadTaxProfile = async () => {
+      try {
+        const res = await getCompanySettings();
+        if (res.success) {
+          setTaxProfile(resolveTaxProfile((res.data ?? null) as CompanyTaxSettingsInput | null));
+        } else {
+          console.error("Failed to load company tax settings; using TH profile", res.error);
+        }
+      } catch (error) {
+        console.error("Failed to load company tax settings; using TH profile", error);
+      }
+    };
     loadContacts();
     loadProducts();
     loadNextNo();
+    loadTaxProfile();
   }, []);
 
   const addItem = () => {
@@ -133,7 +153,7 @@ export default function NewQuotationPage() {
 
     setIsSaving(true);
     const subtotal = calculateTotal();
-    const vatAmount = includeVat ? (subtotal * 0.07) : 0;
+    const vatAmount = includeVat ? calculateVatExclusive(subtotal, taxProfile) : 0;
     const netAmount = subtotal + vatAmount;
 
     // Append recurring label to notes if active
@@ -160,6 +180,11 @@ export default function NewQuotationPage() {
       alert("เกิดข้อผิดพลาด: " + res.error);
     }
   };
+
+  const renderedSubtotal = calculateTotal();
+  const renderedVat = includeVat ? calculateVatExclusive(renderedSubtotal, taxProfile) : 0;
+  const renderedTotal = renderedSubtotal + renderedVat;
+  const satangFormat = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 
   return (
     <main className="p-6 md:p-8 min-h-screen bg-[#f4f6f9]">
@@ -375,11 +400,11 @@ export default function NewQuotationPage() {
                 <div className="space-y-4">
                    <div className="flex justify-between items-center text-xs font-bold text-gray-500 uppercase tracking-wider">
                       <span>Subtotal</span>
-                      <span className="text-slate-900 font-black">฿{calculateTotal().toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                      <span className="text-slate-900 font-black">฿{renderedSubtotal.toLocaleString(undefined, satangFormat)}</span>
                    </div>
                    <div className="flex justify-between items-center">
                       <div className="flex items-center gap-2">
-                         <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">ภาษีมูลค่าเพิ่ม 7%</span>
+                         <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">ภาษีมูลค่าเพิ่ม {taxProfile.vat.ratePercent}%</span>
                          <button 
                             onClick={() => setIncludeVat(!includeVat)}
                             className={`w-10 h-6 rounded-full transition-all relative ${includeVat ? 'bg-blue-600' : 'bg-gray-200'}`}
@@ -388,14 +413,14 @@ export default function NewQuotationPage() {
                          </button>
                       </div>
                       <span className={`text-sm font-black transition-all ${includeVat ? 'text-blue-600' : 'text-slate-300'}`}>
-                         ฿{(includeVat ? calculateTotal() * 0.07 : 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                         ฿{renderedVat.toLocaleString(undefined, satangFormat)}
                       </span>
                    </div>
                 </div>
                 <div className="h-px bg-gray-100 my-6" />
                 <div className="flex justify-between items-end">
                    <span className="text-xs font-black text-blue-600 uppercase tracking-widest mb-1">Grand Total</span>
-                   <span className="text-3xl font-black text-gray-900 tracking-tighter">฿{(calculateTotal() * (includeVat ? 1.07 : 1)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                   <span className="text-3xl font-black text-gray-900 tracking-tighter">฿{renderedTotal.toLocaleString(undefined, satangFormat)}</span>
                 </div>
                 </div>
              </div>

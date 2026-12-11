@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import { getCompanySettings } from '@/lib/settings';
+import {
+  resolveTaxProfile,
+  roundTaxAmount,
+  validateVatAmount,
+  type CompanyTaxSettingsInput,
+  type ResolvedTaxProfile,
+} from '@/lib/tax';
 
 // ระบบ e-Filing กรมสรรพากร — ลิงก์ตรงเข้าฟอร์มยื่นจริง (RD e-Filing)
 // บันทึกโดยพี่กีโร่ 2026-09-21: pnd53/pnd51 ไม่ได้ยื่นทุกเดือน แต่ควรมีลิงก์ไว้
@@ -29,13 +36,17 @@ export class InputTaxValidator {
    * คัดกรองใบกำกับภาษีซื้อ (Vat Input Validation)
    * ระบุตัวตนผู้เสียภาษี (tax_id/address) อ่านจาก company_settings
    */
-  static async validate(invoice: InvoiceDetails) {
+  static async validate(invoice: InvoiceDetails, profile?: ResolvedTaxProfile) {
     const errors: string[] = [];
     let isForbiddenTax = false;
     let capitalizedExpense = invoice.netAmount;
 
     // Logic 1: Tax ID & Address Match
     const company = await getCompanySettings();
+    const companyData = company.data ?? null;
+    const resolvedProfile = profile ?? resolveTaxProfile(
+      companyData ? (companyData as unknown as CompanyTaxSettingsInput) : null,
+    );
     const companyTaxId = company.data?.tax_id || '';
     const companyAddress = company.data?.address || '';
     if (
@@ -58,18 +69,17 @@ export class InputTaxValidator {
     }
 
     if (invoice.vatAmount !== undefined) {
-      // คำนวณ Net * 7% = VAT
-      const expectedVat = Math.round(invoice.netAmount * 0.07 * 100) / 100;
-      const actualVat = Math.round(invoice.vatAmount * 100) / 100;
+      const vatCheck = validateVatAmount(invoice.netAmount, invoice.vatAmount, resolvedProfile);
+      const expectedVat = vatCheck.expectedVat;
+      const actualVat = roundTaxAmount(invoice.vatAmount, resolvedProfile);
       
-      // Allow slight floating point discrepancy (1 satang)
-      if (Math.abs(expectedVat - actualVat) > 0.01) {
+      if (!vatCheck.isValid) {
         errors.push(`ยอด VAT ไม่ถูกต้อง (คาดหวัง: ${expectedVat}, ระบุ: ${actualVat})`);
       }
 
       // Accounting Entry for Forbidden Tax
       if (isForbiddenTax) {
-        capitalizedExpense = Math.round((invoice.netAmount + invoice.vatAmount) * 100) / 100;
+        capitalizedExpense = roundTaxAmount(invoice.netAmount + invoice.vatAmount, resolvedProfile);
       }
     }
 
@@ -86,57 +96,68 @@ export class WithholdingTaxEngine {
   /**
    * คำนวณภาษีหัก ณ ที่จ่าย
    */
-  static calculate(serviceType: string, amount: number, isJuristicPerson: boolean, hasContinuousContract: boolean = false) {
-    // Condition: Check amount < 1000 and no continuous contract
-    if (amount < 1000 && !hasContinuousContract) {
-      return { requiresWht: false, rate: 0, whtAmount: 0, form: null };
+  static calculate(
+    serviceType: string,
+    amount: number,
+    isJuristicPerson: boolean,
+    hasContinuousContract: boolean = false,
+    profile: ResolvedTaxProfile = resolveTaxProfile(),
+  ) {
+    const empty = { requiresWht: false, rate: 0, whtAmount: 0, form: null };
+    const withholding = profile.withholding;
+    if (!withholding) return empty;
+
+    const thresholdAmount = withholding.thresholdAmount;
+    const hasContinuousExemption = hasContinuousContract && withholding.thresholdExemptIfContinuous;
+    if (thresholdAmount !== null && amount < thresholdAmount && !hasContinuousExemption) {
+      return empty;
     }
 
-    let rate = 0;
+    const rule = withholding.rules.find((entry) => entry.serviceType === serviceType);
+    if (!rule) return empty;
 
-    // Map serviceType to rate
-    switch (serviceType) {
-      case 'Rent':
-        rate = 5;
-        break;
-      case 'Service/Professional':
-        rate = 3;
-        break;
-      case 'Advertisement':
-        rate = 2;
-        break;
-      case 'Transport':
-        rate = 1;
-        break;
-      default:
-        return { requiresWht: false, rate: 0, whtAmount: 0, form: null };
-    }
-
-    // Form mapping based on payee type
-    const form = isJuristicPerson ? 'ภ.ง.ด. 53' : 'ภ.ง.ด. 3';
-
+    const rate = rule.ratePercent;
+    const form = isJuristicPerson
+      ? withholding.formByPayeeType.juristic ?? null
+      : withholding.formByPayeeType.natural ?? null;
+    // Preserve legacy satang rounding order for WHT (not necessarily `roundTaxAmount`'s EPSILON policy).
     const whtAmount = Math.round(amount * (rate / 100) * 100) / 100;
 
     return {
       requiresWht: true,
       rate,
       whtAmount,
-      form
+      form,
     };
   }
+}
+
+function normalizeCountryCode(value: string) {
+  const normalized = value.trim().toUpperCase();
+  return normalized === 'THAILAND' ? 'TH' : normalized;
 }
 
 export class OverseasServiceTrigger {
   /**
    * ธุรกรรมต่างประเทศ (ภ.พ. 36)
    */
-  static check(vendorCountry: string, category: string) {
-    const serviceCategories = ['Service', 'Software', 'ค่าบริการ', 'ค่า License/Software', 'Service/Professional'];
-    
-    if (vendorCountry !== 'Thailand' && serviceCategories.includes(category)) {
+  static check(vendorCountry: string, category: string, profile: ResolvedTaxProfile = resolveTaxProfile()) {
+    const overseas = profile.overseasReverseCharge;
+    const serviceCategories = overseas?.serviceCategories ?? [];
+    const homeCountry = overseas?.domesticCountryCode ?? profile.countryCode;
+    const vendorCountryCode = normalizeCountryCode(vendorCountry);
+    const homeCountryCode = normalizeCountryCode(homeCountry);
+    const isOverseas = vendorCountryCode !== homeCountryCode;
+    const requiresPP36 = overseas?.enabled !== false
+      && isOverseas
+      && serviceCategories.includes(category);
+
+    if (requiresPP36) {
+      const formCode = overseas?.formCode ?? '';
+      const ratePercent = overseas?.ratePercent ?? profile.vat.ratePercent;
       return {
         requiresPP36: true,
-        message: 'ระบบตรวจพบการจ่ายเงินให้ Vendor ต่างประเทศ: กรุณาจัดทำ ภ.พ. 36 เพื่อนำส่ง VAT 7% แทนผู้ให้บริการ'
+        message: `ระบบตรวจพบการจ่ายเงินให้ Vendor ต่างประเทศ: กรุณาจัดทำ ${formCode} เพื่อนำส่ง VAT ${ratePercent}% แทนผู้ให้บริการ`,
       };
     }
 

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { updateCompanySettings } from "@/app/actions";
+import { TH_TAX_PROFILE } from "@/lib/tax";
 import { useRouter, useSearchParams } from "next/navigation";
 
 const menuItems = [
@@ -44,10 +45,10 @@ export default function SettingsClient({ initialData }: { initialData: any }) {
       bank_account_name: initialData?.bank_account_name || "",
       bank_account_number: initialData?.bank_account_number || "",
       bank_branch: initialData?.bank_branch || "",
-      vat_rate: initialData?.vat_rate || 7,
-      withholding_tax_rate: initialData?.withholding_tax_rate || 3,
+      vat_rate: initialData?.vat_rate ?? TH_TAX_PROFILE.vat.ratePercent,
+      withholding_tax_rate: initialData?.withholding_tax_rate ?? TH_TAX_PROFILE.withholding?.defaultRatePercent ?? '',
       is_vat_registered: initialData?.is_vat_registered ?? true,
-      currency: initialData?.currency || "THB",
+      currency: initialData?.currency ?? TH_TAX_PROFILE.currency.code,
       invoice_prefix: initialData?.invoice_prefix || "INV",
       quotation_prefix: initialData?.quotation_prefix || "QT",
       receipt_prefix: initialData?.receipt_prefix || "REC",
