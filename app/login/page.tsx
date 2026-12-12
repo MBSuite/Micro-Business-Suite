@@ -17,11 +17,15 @@ export default function LoginPage() {
 function LoginForm() {
   const searchParams = useSearchParams();
   const resetToken = searchParams.get("reset") || "";
+  const registered = searchParams.get("registered") === "1";
+  const prefillEmail = searchParams.get("email") || "";
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefillEmail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(
+    registered ? "สมัครสมาชิกสำเร็จแล้ว กรุณาเข้าสู่ระบบด้วยอีเมลและรหัสผ่านที่ตั้งไว้" : ""
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [pendingToken, setPendingToken] = useState("");
   const [twoFactorCode, setTwoFactorCode] = useState("");

@@ -45,7 +45,8 @@ export default function RegisterPage() {
        setIsLoading(false);
     } else {
        setSuccess(true);
-       setTimeout(() => router.push("/login"), 3000);
+       const email = String(formData.get("email") || "").trim();
+       setTimeout(() => router.push(`/login?registered=1${email ? `&email=${encodeURIComponent(email)}` : ""}`), 2000);
     }
   }
 

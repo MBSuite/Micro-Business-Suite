@@ -196,8 +196,15 @@ export default async function Dashboard() {
                   <p className="text-slate-400 font-bold text-sm mb-1">กำไรสุทธิเดือนนี้ (Net Profit)</p>
                   <h2 className="text-6xl font-black tabular-nums tracking-tighter">฿{netProfit.toLocaleString()}</h2>
                 </div>
-                <div className="px-4 py-2 bg-white/10 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/10 w-fit">
-                  {netProfit >= 0 ? "Status: Profit" : "Status: Loss"}
+                <div className={cn(
+                  "px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border w-fit",
+                  netProfit > 0
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                    : netProfit < 0
+                      ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
+                      : "bg-white/10 text-slate-200 border-white/20"
+                )}>
+                  {netProfit > 0 ? "สถานะ: กำไร" : netProfit < 0 ? "สถานะ: ขาดทุน" : "สถานะ: เท่าทุน"}
                 </div>
               </div>
               <div className="w-full md:w-64 space-y-4">
@@ -213,7 +220,7 @@ export default async function Dashboard() {
                   </div>
                 </div>
                 <div className="p-4 bg-white/5 rounded-2xl border border-white/10 flex justify-between items-center text-left">
-                  <span className="text-blue-400 text-xs font-bold uppercase tracking-widest">กระแสนเงินสด</span>
+                  <span className="text-blue-400 text-xs font-bold uppercase tracking-widest">กระแสเงินสด</span>
                   <div className="text-right">
                     <span className="font-black">฿{stats.cashFlow?.netFlow?.toLocaleString()}</span>
                     <div className="text-[10px] text-blue-300 font-bold">

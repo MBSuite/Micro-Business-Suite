@@ -84,9 +84,10 @@ export async function registerUser(formData: FormData) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // สถานะ Active เพื่อให้ลูกค้าเข้าใช้งาน Trial ได้ทันทีแบบ self-service
+    // ผู้สมัครที่สร้างบริษัทใหม่คือเจ้าของบริษัท (admin คนแรกของบริษัทนั้น)
     await client.query(
       "INSERT INTO users (name, email, password, role, status, company_id) VALUES ($1, $2, $3, $4, $5, $6)",
-      [name, normalizedEmail, hashedPassword, "user", "Active", companyId]
+      [name, normalizedEmail, hashedPassword, "admin", "Active", companyId]
     );
 
     await client.query("COMMIT");
