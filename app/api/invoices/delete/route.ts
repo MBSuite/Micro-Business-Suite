@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from "next/server";
 import { deleteInvoice } from "@/app/actions";
 import { canAccessAdmin } from "@/lib/core-standards";
@@ -10,16 +10,15 @@ export async function POST(req: Request) {
     if (!id) return NextResponse.json({ success: false, error: "Missing id" }, { status: 400 });
 
     // Server-side authorization: ensure caller is admin
-    try {
-      const { auth } = await import('@/lib/auth');
-      const session = await auth();
-      if (!session?.user || !canAccessAdmin((session.user as any).role)) {
-        return NextResponse.json({ success: false, error: 'Unauthorized: admin access required' }, { status: 403 });
-      }
-    } catch (e) {
-      return NextResponse.json({ success: false, error: 'Unauthorized: admin access required' }, { status: 403 });
+    const { auth, getUserCompanyId } = await import("@/lib/auth");
+    const session = await auth();
+    if (!session?.user || !canAccessAdmin((session.user as any).role)) {
+      return NextResponse.json({ success: false, error: "Unauthorized: admin access required" }, { status: 403 });
     }
 
+    // QW1-7 defense-in-depth: resolve company scope in route too (action already checks ownership)
+    // QW1-7 defense-in-depth: ensure session maps to a company before delete (action also enforces ownership)
+    await getUserCompanyId((session.user as any).id);
     const res = await deleteInvoice(Number(id));
     if (res && res.success) {
       return NextResponse.json({ success: true });

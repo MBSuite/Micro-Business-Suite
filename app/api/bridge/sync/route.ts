@@ -12,7 +12,11 @@ import {
   validateOrderPaidData,
   ALLOWED_EVENTS,
 } from "@/lib/bridge-sync-validation.mjs";
-import { hasBridgeServiceToken, resolveBridgeIdentity } from "@/lib/bridge-auth.mjs";
+import {
+  hasBridgeServiceToken,
+  isLegacyBridgeSharedTokenAllowed,
+  resolveBridgeIdentity,
+} from "@/lib/bridge-auth.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +53,13 @@ export async function POST(req: Request) {
       }
       companyId = identity.companyId;
     } else {
-      // Legacy shared token mode (transition only): requires explicit company_id.
-      // Prefer MBS_BRIDGE_TOKEN_MAP for per-module/per-tenant isolation.
-      if (!bodyCompanyId) return bad("company_id is required for service sync");
+      // QW1-6 (พี่ฆังสั่ง): ปิดค่าเริ่มต้นที่รับ company_id จาก body เมื่อใช้ shared token แบบไม่ผูก tenant
+      // เพื่อกัน cross-tenant attribution (SEC-02). ถ้าต้องการช่วงเปลี่ยนผ่านชั่วคราว
+      // ให้ตั้ง MBS_BRIDGE_ALLOW_LEGACY_SHARED_TOKEN=true และย้ายไป MBS_BRIDGE_TOKEN_MAP ทันที
+      if (!isLegacyBridgeSharedTokenAllowed()) {
+        return bad("Bridge token is not tenant-mapped. Configure MBS_BRIDGE_TOKEN_MAP; legacy company_id body is disabled (SEC-02).", 403);
+      }
+      if (!bodyCompanyId) return bad("company_id is required for legacy shared-token sync");
       companyId = bodyCompanyId;
     }
   } else {
