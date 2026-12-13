@@ -23,6 +23,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   const b = await req.json();
   if (b.action === "add_item") {
     await query(

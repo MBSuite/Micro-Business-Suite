@@ -20,6 +20,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   const b = await req.json();
   const { rows } = await query(
     `UPDATE promotions SET code=$1, name=$2, description=$3, promo_type=$4, value=$5, min_purchase=$6, max_discount=$7,
@@ -41,6 +44,9 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   await query(`DELETE FROM promotions WHERE id = $1 AND company_id = $2`, [id, companyId]);
   return NextResponse.json({ success: true });
 }

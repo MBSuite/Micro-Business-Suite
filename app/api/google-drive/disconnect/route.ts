@@ -11,6 +11,9 @@ export async function POST() {
   if (!(await isAdmin(session.user.id))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
   try {
     const companyId = await getUserCompanyId(session.user.id);

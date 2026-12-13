@@ -72,6 +72,10 @@ export async function PUT(
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
 
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
+
     const groupId = parseInt(id);
     if (isNaN(groupId)) {
       return NextResponse.json({ error: "Invalid group ID" }, { status: 400 });

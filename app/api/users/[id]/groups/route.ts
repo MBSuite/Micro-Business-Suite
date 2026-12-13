@@ -71,6 +71,10 @@ export async function POST(
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
 
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
+
     const userId = parseInt(id);
     if (isNaN(userId)) {
       return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
@@ -225,6 +229,10 @@ export async function DELETE(
     if (!userIsAdmin) {
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
+
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
     const userId = parseInt(id);
     if (isNaN(userId)) {

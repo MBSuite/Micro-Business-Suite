@@ -10,6 +10,9 @@ export async function POST(req: Request) {
   if (!(await isAdmin(session.user.id))) {
     return Response.json({ success: false, error: "Forbidden" }, { status: 403 });
   }
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return Response.json({ success: false, error: quota.error }, { status: 403 });
   try {
     const formData = await req.formData();
     const settings: Record<string, unknown> = {};

@@ -20,6 +20,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const companyId = await getUserCompanyId(session.user.id);
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
     const formData = await request.formData();
     const file = formData.get('file') as File;

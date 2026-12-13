@@ -17,6 +17,9 @@ export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   const b = await req.json();
   if (!b.name) return NextResponse.json({ error: "name required" }, { status: 400 });
   const { rows } = await query(

@@ -59,6 +59,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
 
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
+
     const body = await request.json();
     const { name, description, color, permissions } = body;
 

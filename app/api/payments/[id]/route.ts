@@ -113,6 +113,9 @@ export async function DELETE(
 
     const session = await auth();
     const companyId = await getUserCompanyId(session?.user?.id);
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session?.user?.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
     // ทุกคำสั่งใน transaction ต้องใช้ connection เดียวกัน — query() ใช้ pool.query
     // ซึ่งอาจไปคนละ connection ทำให้ BEGIN/COMMIT ไม่ครอบคลุม work จริง

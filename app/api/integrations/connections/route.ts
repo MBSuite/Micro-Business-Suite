@@ -24,6 +24,9 @@ export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   const b = await req.json();
   const { rows } = await query(
     `INSERT INTO integration_connections (company_id, provider, category, name, credentials, settings, status)
@@ -37,6 +40,9 @@ export async function DELETE(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const companyId = await getUserCompanyId(session.user.id);
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(session.user.id);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   const url = new URL(req.url);
   const id = url.searchParams.get("id");
   await query(`DELETE FROM integration_connections WHERE id = $1 AND company_id = $2`, [id, companyId]);

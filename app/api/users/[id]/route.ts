@@ -33,6 +33,9 @@ export async function DELETE(
   if (!(await isAdmin(actorId))) {
     return NextResponse.json({ error: "Permission denied" }, { status: 403 });
   }
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(actorId);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
   const actorIsSuperAdmin = await isSuperAdmin(actorId);
   const client = await pool.connect();

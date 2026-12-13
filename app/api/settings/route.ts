@@ -58,6 +58,9 @@ export async function PUT(request: NextRequest) {
         { status: 403 }
       );
     }
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
     const body = await request.json();
     const result = await updateCompanySettings(body);

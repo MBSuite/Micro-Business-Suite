@@ -88,6 +88,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Payroll schema is missing. Run database bootstrap first." }, { status: 500 });
     }
     const companyId = await getUserCompanyId(session.user.id);
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(session.user.id);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
     const data = validated.data;
     if (!data) {
       return NextResponse.json({ error: "Invalid data" }, { status: 400 });
