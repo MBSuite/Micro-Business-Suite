@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,7 @@ export default function NewMemberPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const errorRef = useRef<HTMLDivElement | null>(null);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -32,6 +33,12 @@ export default function NewMemberPage() {
     "admin",
     "user",
   ];
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [error]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +89,17 @@ export default function NewMemberPage() {
               </button>
             </div>
           </div>
+
+          {error ? (
+            <div
+              ref={errorRef}
+              role="alert"
+              aria-live="assertive"
+              className="mb-6 rounded border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold text-red-700"
+            >
+              {error}
+            </div>
+          ) : null}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-20">
             <div className="lg:col-span-2 space-y-6">
@@ -171,12 +189,6 @@ export default function NewMemberPage() {
                   </div>
                 </div>
               </div>
-
-              {error ? (
-                <div className="rounded border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
-                  {error}
-                </div>
-              ) : null}
             </div>
 
             <div className="space-y-6">
