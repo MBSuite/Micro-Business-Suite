@@ -38,9 +38,10 @@ export async function createUserAction(data: {
     if (!isSuperAdmin) {
       const seatCheck = await checkUserLimit(companyId);
       if (!seatCheck.allowed) {
+        // กฎ 2026-12-13: ฟรี = เจ้าของ + พนักงาน 1 (companies.max_users = 2)
         return {
           success: false,
-          error: "License Limit Reached: Please upgrade to add more users (300 THB/user/month).",
+          error: `จำนวนผู้ใช้ครบตามสิทธิ์แล้ว (${seatCheck.currentUsers}/${seatCheck.maxUsers} บัญชี) — กรุณาอัปเกรด license เพื่อเพิ่มผู้ใช้ (300 บาท/ผู้ใช้/เดือน)`,
         };
       }
     }

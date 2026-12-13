@@ -173,7 +173,7 @@ export default function AdminCustomersPage() {
       const res = await fetch("/api/admin/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, plan_type: "TRIAL", max_users: 1 }),
+        body: JSON.stringify({ name, plan_type: "TRIAL", max_users: 2 }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "สร้างไม่สำเร็จ");

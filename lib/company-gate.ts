@@ -149,7 +149,7 @@ export async function getCompanyGate(
       tier: tierRaw,
       package: pkg,
       allowedFeatures: [],
-      maxUsers: Number(company?.max_users || 1),
+      maxUsers: Number(company?.max_users || 2),
       maxTransactionsPerMonth: 0,
       expiresAt: company?.expiry_date ? String(company.expiry_date) : null,
       trialEnd: company?.trial_end ? String(company.trial_end) : null,

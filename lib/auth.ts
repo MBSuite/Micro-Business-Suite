@@ -136,7 +136,7 @@ export async function checkUserLimit(company_id?: string | number | null): Promi
   const company = companyRes.rows[0] || {
     id: resolvedCompanyId,
     plan_type: "FREE",
-    max_users: 1,
+    max_users: 2,
     subscription_status: "Active",
     expiry_date: null,
   };
@@ -147,7 +147,7 @@ export async function checkUserLimit(company_id?: string | number | null): Promi
   );
 
   const currentUsers = Number(usersRes.rows[0]?.count || 0);
-  const maxUsers = Number(company.max_users || 1);
+  const maxUsers = Number(company.max_users || 2);
   const subscriptionStatus = String(company.subscription_status || "Active");
   const expiryDate = company.expiry_date ? new Date(company.expiry_date).toISOString() : null;
   const isExpired = expiryDate ? new Date(expiryDate).getTime() < Date.now() : false;

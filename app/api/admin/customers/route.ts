@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       [
         name,
         String(body?.plan_type || "TRIAL").toUpperCase(),
-        Math.max(1, parseInt(body?.max_users || "1", 10) || 1),
+        Math.max(1, parseInt(body?.max_users || "2", 10) || 2),
         "Active",
         body?.customer_name ? String(body.customer_name) : null,
         body?.customer_email ? String(body.customer_email) : null,

@@ -53,13 +53,14 @@ export async function registerUser(formData: FormData) {
       return { error: "อีเมลนี้ถูกใช้งานไปแล้ว" };
     }
 
-    // สร้างบริษัทใหม่สำหรับลูกค้าคนนี้ 1 ลูกค้า = 1 บริษัท (แผน TRIAL, 1 user)
+    // สร้างบริษัทใหม่สำหรับลูกค้าคนนี้ 1 ลูกค้า = 1 บริษัท
+    // แผน TRIAL ฟรี = เจ้าของ + พนักงาน 1 = 2 user (กฎพี่ฆัง 2026-12-13)
     const companyRes = await client.query(
       `
         INSERT INTO companies (
           name, plan_type, max_users, subscription_status, trial_end, expiry_date, business_type
         )
-        VALUES ($1, 'TRIAL', 1, 'Active', NOW() + INTERVAL '30 days', NULL, $2)
+        VALUES ($1, 'TRIAL', 2, 'Active', NOW() + INTERVAL '30 days', NULL, $2)
         RETURNING id, name
       `,
       [companyName || `${name}'s Company`, businessType]
@@ -71,15 +72,8 @@ export async function registerUser(formData: FormData) {
       [companyId, companyRes.rows[0].name]
     );
 
-    const usersRes = await client.query(
-      `SELECT COUNT(*)::int AS count FROM users WHERE company_id = $1`,
-      [companyId]
-    );
-    const currentUsers = Number(usersRes.rows[0]?.count || 0);
-    if (currentUsers >= 1) {
-      await client.query("ROLLBACK");
-      return { error: "License Limit Reached: Please upgrade to add more users (300 THB/user/month)." };
-    }
+    // บริษัทเพิ่งถูกสร้างใน transaction นี้ → ยังไม่มี user (COUNT = 0) เสมอ
+    // เพดานจริงคือ companies.max_users (=2) ซึ่งถูกบังคับตอนเพิ่ม user ภายหลัง
 
     const hashedPassword = await bcrypt.hash(password, 10);
 

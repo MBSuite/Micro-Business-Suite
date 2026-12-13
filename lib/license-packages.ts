@@ -25,7 +25,7 @@ export const LICENSE_PACKAGES: Record<LicenseTier, LicensePackage> = {
     label: "ทดลองใช้",
     description: "ทดลองตลอด 30 วัน — ฟีเจอร์หลัก + จำกัดจำนวนธุรกรรม",
     defaultFeatures: ["basic_access", "journal_engine", "tax_reporting"],
-    defaultMaxUsers: 1,
+    defaultMaxUsers: 2,
     defaultMaxTransactionsPerMonth: 30,
     color: "#6b7280",
   },

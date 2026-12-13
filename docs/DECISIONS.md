@@ -12,6 +12,22 @@
 - Impacted files/modules:
 - Rollback plan:
 
+### [2026-12-13] User quota: owner + 1 employee free (2 users), FNB exempt at 4
+
+- Context: the owner approved the rule "owner + 1 employee = 2 free users". Audit found `register` created companies with `max_users=1` and an unreachable `currentUsers >= 1` guard, while the six modules had no server-side quota on `POST /api/users` (a shop could add unlimited staff).
+- Decision:
+  1. Core registration now creates TRIAL companies with `max_users=2`; the dead guard is removed. `checkUserLimit` defaults to 2 when no company row is found.
+  2. Each module's `lib/license.ts` exposes `FREE_USER_SEATS`, `resolveUserSeats`, and `userSeatLimitMessage`. A valid MBA license may raise the seat count via `max_users`, but never below the free floor.
+  3. `POST /api/users` in all six modules checks the seat limit inside a `Serializable` transaction (count + create) and returns `403 SEAT_LIMIT` with a Thai message; `P2034` returns `409` for concurrent retries.
+  4. FNB is exempt at `4` seats (owner + kitchen/cashier/waiter) and `ensureStaffAccounts` now respects the same seat limit, reporting skipped roles as `quotaSkippedRoles`. Other modules use `2`.
+- Known limitation: Core's admin `createUserAction` still checks the limit before inserting (check-then-insert, not serializable); concurrent admin creates could exceed the limit by one. The six modules use a serializable count+create transaction instead. Core is admin-only; hardening it is a follow-up.
+- Alternatives considered: count only active users (rejected: reactivation would need a matching PATCH guard and deactivated rows could still be rotated); trust the client (rejected: bypassable).
+- Why this was chosen: a single server-side check covers every UI path, and the transaction keeps concurrent creates from exceeding the limit.
+- Impacted files/modules: `Micro-Business-Suite/app/register/actions.ts`, `Micro-Business-Suite/lib/auth.ts`, `Micro-Business-Suite/lib/license-packages.ts` (TRIAL `defaultMaxUsers` 1→2), `Micro-Business-Suite/lib/company-gate.ts` (fallback 1→2), `Micro-Business-Suite/app/api/admin/customers/route.ts` + `app/admin/customers/page.tsx` (admin-created TRIAL default 2), `app/admin/members/actions.ts` (Thai seat-limit message); `lib/license.ts` and `app/api/users/route.ts` of FNB/Retail/Hotel/Rental/Service/Pharmacy; FNB `lib/staff-accounts.ts`, `app/api/users/setup/route.ts`, `app/staff/users/page.tsx`.
+- Verification: `tsc --noEmit` and `eslint` pass in all seven repositories; no DB write, push, deploy, or production change was performed.
+- Rollback: revert the commits; no schema or data change is involved.
+- Status: implemented locally; existing production rows with `companies.max_users=1` (created before this fix) still only allow 1 user until an owner-approved data update raises them to 2.
+
 ### [2026-12-11] ปิด bypass ของ validator migration-safety (TASK-DB-003)
 
 - Context: `tests/migration-safety.test.mjs` ยังผ่าน 4 bypass ที่ Seaglass พิสูจน์: (1) backup ถูกคอมเมนต์ (`-- EXECUTE 'CREATE TABLE expenses_bak AS TABLE expenses';`) (2) ALTER แบบมี schema qualification (`ALTER TABLE public.expenses ALTER COLUMN ... TYPE ...`) หรือ `SET DATA TYPE` — parser ไม่รับ → ไม่ถูก check (3) rollback เป็น mock (`SELECT 'expenses_bak expenses expense_date';`) ที่ยังผ่านเพราะเช็คแค่ข้อความอ้างถึง
