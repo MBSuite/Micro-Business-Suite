@@ -26,10 +26,12 @@ export async function POST(req: Request) {
   const targetDay = targetDate.getDate();
 
   let isAdmin = false;
+  let actorUserId: string | null = null;
   try {
     const { auth } = await import("@/lib/auth");
     const session = await auth();
     isAdmin = Boolean(session?.user && canAccessAdmin((session.user as any).role));
+    if (isAdmin && session?.user?.id) actorUserId = String((session.user as any).id);
   } catch {
     isAdmin = false;
   }
@@ -42,6 +44,13 @@ export async function POST(req: Request) {
 
   if (!isAdmin && !hasValidServiceSecret) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  // service-secret path = cron/system; admin user path must respect company quota/license gate
+  if (isAdmin && !hasValidServiceSecret && actorUserId) {
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota(actorUserId);
+    if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
   }
 
   try {

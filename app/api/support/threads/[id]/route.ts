@@ -97,7 +97,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const gate = await requireSupportActor("update");
   if ("error" in gate) return gate.error;
-  const { companyId } = gate.actor;
+  const { companyId, userId } = gate.actor;
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(userId);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
   const { id: rawId } = await params;
   const threadId = parseId(rawId);

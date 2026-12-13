@@ -32,6 +32,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const gate = await requireSupportActor("create");
   if ("error" in gate) return gate.error;
   const { companyId, userId } = gate.actor;
+  const { assertCompanyQuota } = await import("@/lib/company-gate");
+  const quota = await assertCompanyQuota(userId);
+  if (!quota.ok) return NextResponse.json({ error: quota.error }, { status: 403 });
 
   const { id: rawId } = await params;
   const threadId = parseId(rawId);
