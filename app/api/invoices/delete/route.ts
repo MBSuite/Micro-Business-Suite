@@ -19,6 +19,9 @@ export async function POST(req: Request) {
     // QW1-7 defense-in-depth: resolve company scope in route too (action already checks ownership)
     // QW1-7 defense-in-depth: ensure session maps to a company before delete (action also enforces ownership)
     await getUserCompanyId((session.user as any).id);
+    const { assertCompanyQuota } = await import("@/lib/company-gate");
+    const quota = await assertCompanyQuota((session.user as any).id);
+    if (!quota.ok) return NextResponse.json({ success: false, error: quota.error }, { status: 403 });
     const res = await deleteInvoice(Number(id));
     if (res && res.success) {
       return NextResponse.json({ success: true });
