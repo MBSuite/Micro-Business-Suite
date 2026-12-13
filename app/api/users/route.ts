@@ -28,37 +28,51 @@ export async function GET() {
       return NextResponse.json({ error: "Company context required" }, { status: 403 });
     }
 
-    const result = await query(
-      `
-        SELECT 
-          u.id,
-          u.name,
-          u.email,
-          u.role,
-          u.status,
-          u.created_at,
-          COALESCE(
-            JSON_AGG(
-              DISTINCT jsonb_build_object(
-                'id', g.id,
-                'name', g.name,
-                'color', g.color,
-                'is_system', g.is_system
-              )
-            ) FILTER (WHERE g.id IS NOT NULL),
-            '[]'
-          ) as groups
-        FROM users u
-        LEFT JOIN user_groups ug ON u.id = ug.user_id
-        LEFT JOIN groups g ON ug.group_id = g.id
-        ${userIsSuperAdmin ? "" : "WHERE u.company_id = $1"}
-        GROUP BY u.id
-        ORDER BY u.created_at DESC
-      `,
-      userIsSuperAdmin ? [] : [companyId]
-    );
+    const [result, seatRes] = await Promise.all([
+      query(
+        `
+          SELECT 
+            u.id,
+            u.name,
+            u.email,
+            u.role,
+            u.status,
+            u.created_at,
+            COALESCE(
+              JSON_AGG(
+                DISTINCT jsonb_build_object(
+                  'id', g.id,
+                  'name', g.name,
+                  'color', g.color,
+                  'is_system', g.is_system
+                )
+              ) FILTER (WHERE g.id IS NOT NULL),
+              '[]'
+            ) as groups
+          FROM users u
+          LEFT JOIN user_groups ug ON u.id = ug.user_id
+          LEFT JOIN groups g ON ug.group_id = g.id
+          ${userIsSuperAdmin ? "" : "WHERE u.company_id = $1"}
+          GROUP BY u.id
+          ORDER BY u.created_at DESC
+        `,
+        userIsSuperAdmin ? [] : [companyId]
+      ),
+      userIsSuperAdmin || companyId == null
+        ? Promise.resolve({ rows: [] as any[] })
+        : query(`SELECT max_users, plan_type, subscription_status, expiry_date FROM companies WHERE id = $1 LIMIT 1`, [companyId]),
+    ]);
 
-    return NextResponse.json({ users: result.rows });
+    let seatLimit: number | null = null;
+    let seatUsed: number | null = null;
+    if (!userIsSuperAdmin && companyId != null) {
+      const c = seatRes.rows[0] || {};
+      const raw = c.max_users;
+      seatLimit = (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) ? raw : 2;
+      seatUsed = result.rows.length;
+    }
+
+    return NextResponse.json({ users: result.rows, seatLimit, seatUsed });
   } catch (error) {
     console.error("GET /api/users error:", error);
     const errorMessage = error instanceof Error ? error.message : "Unknown error";

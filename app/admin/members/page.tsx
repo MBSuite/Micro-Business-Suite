@@ -52,6 +52,8 @@ interface Group {
 export default function MembersPage() {
   const { showToast } = useToast();
   const [users, setUsers] = useState<User[]>([]);
+  const [seatLimit, setSeatLimit] = useState<number | null>(null);
+  const [seatUsed, setSeatUsed] = useState<number | null>(null);
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -69,6 +71,8 @@ export default function MembersPage() {
       }
       const data = await response.json();
       setUsers(data.users || []);
+      if (typeof data.seatLimit === "number") setSeatLimit(data.seatLimit);
+      if (typeof data.seatUsed === "number") setSeatUsed(data.seatUsed);
     } catch (err) {
       console.error("Error refreshing users:", err);
       setError(err instanceof Error ? err.message : "Failed to fetch users");
@@ -89,9 +93,13 @@ export default function MembersPage() {
         let fetchedGroups: Group[] = [];
         let fetchError: string | null = null;
 
+        let fetchedSeatLimit: number | null = null;
+        let fetchedSeatUsed: number | null = null;
         if (usersRes.ok) {
           const uData = await usersRes.json();
           fetchedUsers = uData.users || [];
+          if (typeof uData.seatLimit === "number") fetchedSeatLimit = uData.seatLimit;
+          if (typeof uData.seatUsed === "number") fetchedSeatUsed = uData.seatUsed;
         } else {
           const errorData = await usersRes.json().catch(() => ({}));
           fetchError = errorData.details || errorData.error || `HTTP ${usersRes.status}`;
@@ -105,6 +113,8 @@ export default function MembersPage() {
         if (!ignore) {
           setUsers(fetchedUsers);
           setGroups(fetchedGroups);
+          setSeatLimit(fetchedSeatLimit);
+          setSeatUsed(fetchedSeatUsed);
           setError(fetchError);
           setLoading(false);
         }
@@ -214,6 +224,11 @@ export default function MembersPage() {
                <UserCog className="text-blue-600" /> จัดการสมาชิก (Member Management)
             </h1>
             <p className="text-gray-500 text-sm mt-1">จัดการผู้ใช้งานและกลุ่มการเข้าถึงระบบ</p>
+            {seatLimit !== null && seatUsed !== null && (
+              <p className="mt-2 inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700">
+                ใช้ {seatUsed}/{seatLimit} บัญชี
+              </p>
+            )}
           </div>
           <div className="flex gap-3">
             <Link 
