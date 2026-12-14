@@ -4,6 +4,7 @@ import { SignJWT } from "jose";
 import { query } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { sendEmail } from "@/lib/email";
+import { getPasswordResetBaseUrl } from "@/lib/password-reset-url";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,6 @@ function getJWTSecret(): Uint8Array {
 }
 
 const SECRET = getJWTSecret();
-
-function getBaseUrl(req: Request): string {
-  const envUrl = (process.env.NEXTAUTH_URL || "").trim().replace(/\/$/, "");
-  if (envUrl) return envUrl;
-  const proto = req.headers.get("x-forwarded-proto") || "http";
-  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
-  return `${proto}://${host}`;
-}
 
 export async function POST(req: Request) {
   const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -91,7 +84,7 @@ export async function POST(req: Request) {
       [jti, user.id, expiresAt]
     );
 
-    const resetUrl = `${getBaseUrl(req)}/login?reset=${encodeURIComponent(token)}`;
+    const resetUrl = `${getPasswordResetBaseUrl()}/login?reset=${encodeURIComponent(token)}`;
 
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;">

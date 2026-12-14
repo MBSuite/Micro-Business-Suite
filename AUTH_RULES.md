@@ -72,6 +72,7 @@ const { data: session } = useSession(); // BANNED!
 ### 🔑 PASSWORD RESET FLOW (2026-11-20)
 1. Login page "ลืมรหัสผ่าน?" → inline forgot form → POST `/api/auth/forgot-password` { email }
 2. API ค้นหา user; ถ้ามี จะสร้าง signed JWT reset token (หมดอายุ 1 ชม) และส่งอีเมลผ่าน Gmail SMTP (GMAIL_FROM / GMAIL_APP_PASSWORD)
+2a. ฐาน URL ของลิงก์ reset มาจาก `NEXTAUTH_URL` (canonical HTTP(S) URL ผ่าน `lib/password-reset-url.ts` — ห้ามอ่าน `Host`/forwarded headers จาก request); ถ้าไม่ตั้งค่า route จะ fail fast
 3. ตอบ generic message เสมอ (ไม่เปิดเผยว่าอีเมลมี/ไม่มี)
 4. อีเมลลิงก์ → `/login?reset=<token>` → หน้า reset form → POST `/api/auth/reset-password` { token, password, confirmPassword }
 5. API verify JWT + user → hash password ใหม่ด้วย bcrypt
