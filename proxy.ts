@@ -63,6 +63,9 @@ const PUBLIC_API_EXACT = new Set([
   "/api/bridge/link/claim",
   "/api/bridge/link/revoke",
   "/api/bridge/link/status",
+  // INTL PoC hub (draft) — machine-to-machine; authz enforced in route (env+token)
+  "/api/intl-sync/push",
+  "/api/intl-sync/health",
   // LINE Messaging API webhook — cannot present a session cookie. Authenticity is
   // enforced inside the route with the x-line-signature HMAC (channel secret).
   "/api/support/line/webhook",

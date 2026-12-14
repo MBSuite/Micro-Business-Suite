@@ -44,27 +44,50 @@ export async function POST(req: Request) {
       source_created_at timestamptz,
       received_at timestamptz NOT NULL DEFAULT now()
     )`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS intl_sync_applied (
+      id bigserial PRIMARY KEY,
+      idempotency_key text NOT NULL UNIQUE,
+      company_id text NOT NULL,
+      branch_id text NOT NULL,
+      event_type text NOT NULL,
+      entity_id text NOT NULL,
+      apply_status text NOT NULL DEFAULT 'recorded',
+      apply_note text,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
 
   let maxSeq = 0;
+  let inserted = 0;
+  let applied = 0;
   for (const ev of events) {
     const seq = Number(ev.seq || 0);
     if (seq > maxSeq) maxSeq = seq;
-    await query(
+    const idempotencyKey = String(ev.idempotency_key || "");
+    const eventType = String(ev.event_type || "");
+    const entityId = String(ev.entity_id || "");
+    const result = await query<{ idempotency_key: string }>(
       `INSERT INTO intl_sync_inbox (company_id, branch_id, seq, event_type, entity_id, idempotency_key, event_data, source_created_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::timestamptz)
-       ON CONFLICT (idempotency_key) DO NOTHING`,
-      [
-        companyId,
-        branchId,
-        seq,
-        String(ev.event_type || ""),
-        String(ev.entity_id || ""),
-        String(ev.idempotency_key || ""),
-        JSON.stringify(ev.event_data ?? {}),
-        ev.created_at ?? null,
-      ]
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING idempotency_key`,
+      [companyId, branchId, seq, eventType, entityId, idempotencyKey, JSON.stringify(ev.event_data ?? {}), ev.created_at ?? null]
     );
+    const wasInserted = Array.isArray(result.rows) && result.rows.length > 0;
+    if (wasInserted) inserted += 1;
+
+    // Draft domain-apply: idempotent marker only (no business-table mutation yet).
+    // Real apply must map event_type -> domain upsert with explicit schema review.
+    const note = wasInserted ? "inbox_inserted" : "duplicate_skipped";
+    const applyRes = await query<{ idempotency_key: string }>(
+      `INSERT INTO intl_sync_applied (idempotency_key, company_id, branch_id, event_type, entity_id, apply_status, apply_note)
+       VALUES ($1,$2,$3,$4,$5,'recorded',$6)
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING idempotency_key`,
+      [idempotencyKey, companyId, branchId, eventType, entityId, note]
+    );
+    if (Array.isArray(applyRes.rows) && applyRes.rows.length > 0) applied += 1;
   }
 
-  return NextResponse.json({ ok: true, ackedSeq: maxSeq, received: events.length });
+  return NextResponse.json({ ok: true, ackedSeq: maxSeq, received: events.length, inserted, applied });
 }
