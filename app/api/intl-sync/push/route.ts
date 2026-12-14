@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { query } from "@/lib/db";
+import { applyBridgeSyncEvent } from "@/lib/bridge-apply";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,88 @@ function isRateLimited(token: string): boolean {
   hits.push(now);
   rateWindow.set(token, hits);
   return hits.length > RATE_LIMIT_PER_MIN;
+}
+
+/**
+ * Domain-apply (Option A, chosen 2026-12-14): order.paid is applied through
+ * the shared Bridge service (lib/bridge-apply.ts) — same invoice/payment/
+ * journal treatment as POST /api/bridge/sync. VAT treatment unchanged here;
+ * the tax redesign is scheduled separately (after 2026-12-17).
+ * Gated by INTL_SYNC_APPLY_ENABLED=true. Core company resolution:
+ * INTL_SYNC_COMPANY_MAP="branch=companyId,..." wins; body company is only
+ * honored when INTL_SYNC_APPLY_ALLOW_BODY_COMPANY=true (PoC convenience).
+ */
+function resolveApplyCompanyId(branchId: string, bodyCompanyId: string): number | null {
+  const map = new Map<string, number>();
+  for (const part of String(process.env.INTL_SYNC_COMPANY_MAP || "").split(",")) {
+    const [k, v] = part.split("=").map((s) => s.trim());
+    const n = Number(v);
+    if (k && Number.isInteger(n) && n >= 1) map.set(k, n);
+  }
+  const mapped = map.get(branchId);
+  if (mapped) return mapped;
+  if (process.env.INTL_SYNC_APPLY_ALLOW_BODY_COMPANY === "true") {
+    const n = Number(bodyCompanyId);
+    if (Number.isInteger(n) && n >= 1) return n;
+  }
+  return null;
+}
+
+function payloadRecord(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+/* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+function toBridgeOrderPaidData(payload: Record<string, unknown>, entityId: string): Record<string, any> {
+  const rawItems = Array.isArray(payload.items) ? payload.items : [];
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+  const items = rawItems.map((it: any) => {
+    // Core invoice_items.product_id is integer; FNB ids are UUIDs. Only
+    // pass through positive-integer ids — the name still lands in description.
+    const rawPid = it?.product_id ?? it?.productId ?? null;
+    const pidNum = Number(rawPid);
+    return {
+      product_id: Number.isInteger(pidNum) && pidNum >= 1 ? pidNum : null,
+      product_name: it?.product_name ?? it?.productName ?? it?.description ?? "item",
+      price: Number(it?.price || 0),
+      qty: Number(it?.qty || 0),
+    };
+  });
+  return {
+    order_id: payload.order_id ?? payload.orderId ?? entityId,
+    total: payload.total ?? payload.amount,
+    payment_method: payload.payment_method ?? payload.method ?? "cash",
+    paid_at: payload.paid_at ?? payload.paidAt ?? null,
+    table_number: payload.table_number ?? payload.tableNumber ?? null,
+    items,
+  };
+}
+
+async function upsertApplyMarker(input: {
+  idempotencyKey: string;
+  companyId: string;
+  branchId: string;
+  eventType: string;
+  entityId: string;
+  status: string;
+  note: string;
+}) {
+  await query(
+    `INSERT INTO intl_sync_applied (idempotency_key, company_id, branch_id, event_type, entity_id, apply_status, apply_note)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     ON CONFLICT (idempotency_key) DO UPDATE
+       SET apply_status = EXCLUDED.apply_status, apply_note = EXCLUDED.apply_note`,
+    [input.idempotencyKey, input.companyId, input.branchId, input.eventType, input.entityId, input.status, input.note]
+  );
 }
 
 /**
@@ -103,13 +186,16 @@ export async function POST(req: Request) {
       UNIQUE (company_id, branch_id, entity_kind, entity_id)
     )`);
 
-  let maxSeq = 0;
+  const applyEnabled = process.env.INTL_SYNC_APPLY_ENABLED === "true";
+  let ackedSeq = 0;
   let inserted = 0;
   let applied = 0;
   let projected = 0;
+  let bridgeApplied = 0;
+  let applyFailed = false;
+  let failedSeq: number | null = null;
   for (const ev of events) {
     const seq = Number(ev.seq || 0);
-    if (seq > maxSeq) maxSeq = seq;
     const idempotencyKey = String(ev.idempotency_key || "");
     const eventType = String(ev.event_type || "");
     const entityId = String(ev.entity_id || "");
@@ -122,25 +208,77 @@ export async function POST(req: Request) {
     );
     const wasInserted = Array.isArray(result.rows) && result.rows.length > 0;
     if (wasInserted) inserted += 1;
+    const payloadObj = payloadRecord(ev.event_data);
 
-    // Draft domain-apply step 1: idempotent applied marker per idempotency key.
-    const note = wasInserted ? "inbox_inserted" : "duplicate_skipped";
-    const applyRes = await query(
-      `INSERT INTO intl_sync_applied (idempotency_key, company_id, branch_id, event_type, entity_id, apply_status, apply_note)
-       VALUES ($1,$2,$3,$4,$5,'recorded',$6)
-       ON CONFLICT (idempotency_key) DO NOTHING
-       RETURNING idempotency_key`,
-      [idempotencyKey, companyId, branchId, eventType, entityId, note]
-    );
-    if (Array.isArray(applyRes.rows) && applyRes.rows.length > 0) applied += 1;
+    let completed = true;
+    let justBridgeApplied = false;
 
-    // Draft domain-apply step 2: latest-state projection upsert (staging only).
-    // Applied only for newly-inserted inbox rows; the seq guard makes any
-    // replay/out-of-order application a no-op. Still NOT a write into Core
-    // accounting/business tables — that mapping needs explicit schema review.
-    if (wasInserted && eventType && entityId) {
-      const payloadObj =
-        ev.event_data && typeof ev.event_data === "object" ? (ev.event_data as Record<string, unknown>) : {};
+    if (applyEnabled && eventType === "order.paid") {
+      // Domain-apply via shared Bridge service. Attempt when newly inserted,
+      // or when a previous attempt failed (marker status != 'applied') so a
+      // redelivery retries instead of being skipped as a plain duplicate.
+      let needApply = wasInserted;
+      if (!wasInserted) {
+        const st = await query(
+          `SELECT apply_status FROM intl_sync_applied WHERE idempotency_key = $1 LIMIT 1`,
+          [idempotencyKey]
+        );
+        needApply = st.rows.length === 0 || st.rows[0].apply_status !== "applied";
+      }
+      if (needApply) {
+        const orderId = String(payloadObj.order_id ?? payloadObj.orderId ?? entityId);
+        const applyCompanyId = resolveApplyCompanyId(branchId, companyId);
+        let failNote: string | null = null;
+        if (!applyCompanyId) {
+          failNote = "company_not_mapped: set INTL_SYNC_COMPANY_MAP (branch=coreCompanyId)";
+        } else {
+          // Canonical FNB bridge key so the same order dedupes across both paths.
+          const res = await applyBridgeSyncEvent({
+            event: "order.paid",
+            idempotencyKey: `fnb:order.paid:${orderId}`,
+            companyId: applyCompanyId,
+            data: toBridgeOrderPaidData(payloadObj, entityId),
+          });
+          if (res.ok) {
+            justBridgeApplied = true;
+            bridgeApplied += 1;
+            await upsertApplyMarker({
+              idempotencyKey, companyId, branchId, eventType, entityId,
+              status: "applied",
+              note: `bridge sync_id=${res.syncId ?? "idempotent"}`,
+            });
+            applied += 1;
+          } else {
+            failNote = `${res.status}: ${res.error}`;
+          }
+        }
+        if (failNote) {
+          await upsertApplyMarker({
+            idempotencyKey, companyId, branchId, eventType, entityId,
+            status: "failed",
+            note: failNote,
+          }).catch(() => {});
+          applyFailed = true;
+          failedSeq = seq;
+          completed = false;
+          break; // do not ack this or later seqs; sync-agent will redeliver
+        }
+      }
+    } else {
+      // Non-domain-apply events (or apply disabled): idempotent marker only.
+      const note = wasInserted ? "inbox_inserted" : "duplicate_skipped";
+      const applyRes = await query(
+        `INSERT INTO intl_sync_applied (idempotency_key, company_id, branch_id, event_type, entity_id, apply_status, apply_note)
+         VALUES ($1,$2,$3,$4,$5,'recorded',$6)
+         ON CONFLICT (idempotency_key) DO NOTHING
+         RETURNING idempotency_key`,
+        [idempotencyKey, companyId, branchId, eventType, entityId, note]
+      );
+      if (Array.isArray(applyRes.rows) && applyRes.rows.length > 0) applied += 1;
+    }
+
+    // Latest-state projection upsert (staging). Seq guard makes replay a no-op.
+    if (completed && eventType && entityId && (wasInserted || justBridgeApplied)) {
       const isDeleted = payloadObj.deleted === true;
       const entityKind = eventType.split(".")[0] || eventType;
       const projRes = await query(
@@ -155,7 +293,19 @@ export async function POST(req: Request) {
       );
       if (Array.isArray(projRes.rows) && projRes.rows.length > 0) projected += 1;
     }
+
+    if (completed) ackedSeq = seq;
   }
 
-  return NextResponse.json({ ok: true, ackedSeq: maxSeq, received: events.length, inserted, applied, projected });
+  return NextResponse.json({
+    ok: true,
+    ackedSeq,
+    received: events.length,
+    inserted,
+    applied,
+    projected,
+    applyEnabled,
+    bridgeApplied,
+    ...(applyFailed ? { applyFailed: true, failedSeq } : {}),
+  });
 }

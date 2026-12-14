@@ -450,3 +450,15 @@
 - Verification: `pnpm test`, `pnpm typecheck`, `pnpm lint`, scans; `tests/taxPhase1b.test.ts` original 9 + mandatory `100`, `107`, `1234.56`, `99,999.99`, `0.01`, numeric + rendered + saved + journal + `includeVat`, FX, synthetic `10%`, `vat_rate=0`, `isTaxRegistered`, WHT + overseas.
 - Rollback: `git revert <phase1b-commit>`; no DB rollback; no push/deploy; phase1a remains.
 - Status: implemented locally; no DB query/write, schema/env change, commit, push, deploy. Full verification results recorded in TASK-TAX-001 phase1b report.
+
+### [2026-12-14] INTL hub domain-apply for order.paid — Option A (reuse Bridge contract)
+
+- Context: INTL Track B PoC hub (`/api/intl-sync/push`) stored events + staging projection only. Owner evaluated Option A (apply through the shared Bridge contract) vs Option B (hub writes invoices/payments/journals directly, duplicating accounting logic) and chose A. Tax/VAT treatment is explicitly out of scope this round: the separate tax redesign is scheduled after 2026-12-17, so existing Bridge behaviour (VAT 7% added on subtotal, Dr CASH 1111) is preserved unchanged.
+- Decision:
+  1. Extracted the apply core of `POST /api/bridge/sync` into `lib/bridge-apply.ts` (`applyBridgeSyncEvent`); the route delegates with identical auth/validation/idempotency/tx behaviour and response shapes.
+  2. INTL hub, when `INTL_SYNC_APPLY_ENABLED=true`, domain-applies `order.paid` via that service with canonical key `fnb:order.paid:{orderId}` (dedupes across Bridge-direct and INTL paths). Core company resolves from `INTL_SYNC_COMPANY_MAP` (`branch=coreCompanyId`); body company is honoured only with `INTL_SYNC_APPLY_ALLOW_BODY_COMPANY=true`.
+  3. Failure semantics: apply runs sequentially; on failure the marker is `failed`, processing stops, and `ackedSeq` covers only the completed prefix so sync-agent redelivers. Redelivery retries when marker status != `applied`.
+  4. Hub normalizes `invoice_items.product_id` to positive integers only (other ids -> null; name remains in description) because Core `product_id` is integer while FNB ids are UUIDs.
+- Verification: disposable E2E (`fnb_test` -> hub `mbs_test`): seeded payload produced invoice INV001 (net 100, VAT 7) + payment + 2 journals; replay created no duplicates; a real FNB staff order paid via API (enriched INTL payload with items/total) applied as INV002 (net 160, VAT 11.2) after one failed attempt (product_id cast) and successful retry. `tsc`/`eslint` clean both repos; bridge unit tests 26/26.
+- Rollback: set `INTL_SYNC_APPLY_ENABLED=false` (hub returns to staging-only); revert commits to remove the service extraction.
+- Status: implemented locally (PoC, flag-gated). No prod apply/deploy.
