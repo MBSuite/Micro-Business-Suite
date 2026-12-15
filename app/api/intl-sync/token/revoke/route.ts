@@ -24,7 +24,8 @@ export async function POST(request: Request) {
          token_next_expires_at = NULL, updated_at = now()
      WHERE branch_id = $1 AND status = 'active'
        AND (token_current_hash = $2 OR
-         (token_next_hash = $2 AND token_next_expires_at > now()))`,
+         (token_next_hash = $2 AND token_next_expires_at > now()))
+     RETURNING branch_id`,
     [auth.branch.branchId, hashBranchToken(request.headers.get("x-branch-sync-token") || "")]
   );
   if (!result.rows.length) {
