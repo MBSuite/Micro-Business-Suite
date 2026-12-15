@@ -1,0 +1,20 @@
+services:
+  intl-sync-gateway:
+    image: node:22-alpine
+    working_dir: /gateway
+    command: ["node", "server.mjs"]
+    ports:
+      - "0.0.0.0:8443:8443"
+    environment:
+      TLS_CERT_FILE: /run/pki/server.crt
+      TLS_KEY_FILE: /run/pki/server.key
+      CLIENT_CA_FILE: /run/pki/client-ca.crt
+      CLIENT_CRL_FILE: /run/pki/client-ca.crl
+      CORE_UPSTREAM_URL: ${CORE_UPSTREAM_URL:?Set private Core upstream URL}
+      INTL_SYNC_GATEWAY_SECRET: ${INTL_SYNC_GATEWAY_SECRET:?Set a unique gateway secret}
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: 8443
+    volumes:
+      - ./server.mjs:/gateway/server.mjs:ro
+      - ./pki:/run/pki:ro
+    restart: unless-stopped

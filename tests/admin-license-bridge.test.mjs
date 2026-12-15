@@ -19,6 +19,18 @@ test("proxy อนุญาต bridge path ผ่านไปให้ route han
   assert.match(proxy, /"\/api\/bridge\/admin-license"/);
 });
 
+test("proxy อนุญาต managed INTL endpoints ให้ gateway proof guards ตรวจเอง", () => {
+  for (const endpoint of [
+    "/api/intl-sync/push",
+    "/api/intl-sync/poll-queue",
+    "/api/intl-sync/token/rotate",
+    "/api/intl-sync/token/confirm",
+    "/api/intl-sync/token/revoke",
+  ]) {
+    assert.ok(proxy.includes(`"${endpoint}"`), `proxy must pass ${endpoint} through`);
+  }
+});
+
 test("Admin license bridge ปฏิเสธเมื่อยังไม่ตั้ง token (fail closed)", () => {
   assert.match(route, /if \(!configuredToken\)/);
   assert.match(route, /503/);

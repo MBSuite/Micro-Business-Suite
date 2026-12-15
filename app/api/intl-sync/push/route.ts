@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { query } from "@/lib/db";
+import pool, { query } from "@/lib/db";
 import { applyBridgeSyncEvent } from "@/lib/bridge-apply";
+import { authenticateIntlBranch } from "@/lib/intl-sync/gateway-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -118,27 +119,100 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "not_enabled" }, { status: 404 });
   }
 
-  const token = req.headers.get("x-branch-sync-token") || "";
-  const expected = process.env.INTL_SYNC_BRANCH_TOKEN || "";
-  if (!expected || !tokenMatches(token, expected)) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const rawBody = await req.text();
+  if (Buffer.byteLength(rawBody, "utf8") > 2 * 1024 * 1024) {
+    return NextResponse.json({ error: "request_too_large" }, { status: 413 });
   }
-  if (isRateLimited(token)) {
-    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
-
-  const body = await req.json().catch(() => null) as {
-    companyId?: string; branchId?: string;
-    events?: Array<{ seq: number; event_type: string; entity_id: string; idempotency_key: string; event_data: unknown; created_at?: string }>;
-  } | null;
-  const companyId = String(body?.companyId || "");
-  const branchId = String(body?.branchId || "");
-  const events = Array.isArray(body?.events) ? body!.events! : [];
-  if (!companyId || !branchId || events.length === 0) {
+  if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
-  if (events.length > MAX_BATCH_EVENTS) {
-    return NextResponse.json({ error: "batch_too_large", max: MAX_BATCH_EVENTS }, { status: 413 });
+  const body = parsedBody as {
+    companyId?: string; branchId?: string;
+    queueId?: string;
+    events?: Array<{ seq: number; event_type: string; entity_id: string; idempotency_key: string; event_data: unknown; created_at?: string }>;
+  };
+  const managedMode = process.env.INTL_SYNC_MTLS_GATEWAY_ENABLED === "true";
+  let companyId = String(body.companyId || "");
+  let branchId = String(body.branchId || "");
+  const token = req.headers.get("x-branch-sync-token") || "";
+  let queueId = "";
+  let queue: { after_seq: string | number; max_events: number } | null = null;
+  if (managedMode) {
+    const auth = await authenticateIntlBranch({
+      headers: req.headers,
+      method: req.method,
+      pathname: new URL(req.url).pathname,
+      rawBody,
+    });
+    if (!auth.ok) return NextResponse.json({ error: auth.reason }, { status: auth.status });
+    if ((branchId && branchId !== auth.branch.branchId) || (companyId && companyId !== auth.branch.companyId)) {
+      return NextResponse.json({ error: "branch_scope_mismatch" }, { status: 403 });
+    }
+    companyId = auth.branch.companyId;
+    branchId = auth.branch.branchId;
+    queueId = String(body.queueId || "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(queueId)) {
+      return NextResponse.json({ error: "queue_required" }, { status: 400 });
+    }
+    const queueResult = await pool.query<{ after_seq: string | number; max_events: number }>(
+      `SELECT after_seq, max_events FROM intl_sync_pull_queue
+       WHERE id = $1::uuid AND branch_id = $2 AND status = 'leased' AND lease_expires_at > now()`,
+      [queueId, branchId]
+    );
+    queue = queueResult.rows[0] ?? null;
+    if (!queue) return NextResponse.json({ error: "queue_not_leased" }, { status: 409 });
+  } else {
+    if (process.env.INTL_SYNC_ALLOW_LEGACY_TOKEN !== "true") {
+      return NextResponse.json({ error: "managed_sync_required" }, { status: 503 });
+    }
+    const expected = process.env.INTL_SYNC_BRANCH_TOKEN || "";
+    if (!expected || !tokenMatches(token, expected)) {
+      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    }
+    if (isRateLimited(token)) {
+      return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+    }
+  }
+
+  const events = Array.isArray(body.events) ? body.events : [];
+  if (!companyId || !branchId || (events.length === 0 && !managedMode)) {
+    return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+  if (body.events !== undefined && !Array.isArray(body.events)) {
+    return NextResponse.json({ error: "events_must_be_array" }, { status: 400 });
+  }
+  if (events.some((event) =>
+    !event ||
+    typeof event !== "object" ||
+    !Number.isSafeInteger(Number(event.seq)) ||
+    Number(event.seq) < 1 ||
+    typeof event.event_type !== "string" ||
+    event.event_type.length < 1 ||
+    event.event_type.length > 100 ||
+    typeof event.entity_id !== "string" ||
+    event.entity_id.length < 1 ||
+    event.entity_id.length > 200 ||
+    typeof event.idempotency_key !== "string" ||
+    event.idempotency_key.length < 1 ||
+    event.idempotency_key.length > 300
+  )) {
+    return NextResponse.json({ error: "invalid_event" }, { status: 400 });
+  }
+  const maxEvents = Math.min(MAX_BATCH_EVENTS, queue?.max_events ?? MAX_BATCH_EVENTS);
+  if (events.length > maxEvents) {
+    return NextResponse.json({ error: "batch_too_large", max: maxEvents }, { status: 413 });
+  }
+  if (queue && events.some((event) => !Number.isSafeInteger(Number(event.seq)) || Number(event.seq) < Number(queue!.after_seq))) {
+    return NextResponse.json({ error: "event_before_queue_cursor" }, { status: 400 });
+  }
+  if (queue && events.some((event, index) => index > 0 && Number(event.seq) <= Number(events[index - 1].seq))) {
+    return NextResponse.json({ error: "events_not_in_sequence_order" }, { status: 400 });
   }
 
   // Draft: ensure intake table exists (local PoC only). Formal migration required before real use.
@@ -295,6 +369,39 @@ export async function POST(req: Request) {
     }
 
     if (completed) ackedSeq = seq;
+  }
+
+  if (managedMode) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const completed = !applyFailed && (events.length === 0 || ackedSeq === Number(events[events.length - 1].seq));
+      const updatedQueue = await client.query(
+        `UPDATE intl_sync_pull_queue
+         SET acked_seq = $2, status = CASE WHEN $3 THEN 'completed' ELSE status END,
+             completed_at = CASE WHEN $3 THEN now() ELSE completed_at END
+         WHERE id = $1::uuid AND branch_id = $4 AND status = 'leased' AND lease_expires_at > now()
+         RETURNING id`,
+        [queueId, ackedSeq || null, completed, branchId]
+      );
+      if (!updatedQueue.rows.length) {
+        await client.query("ROLLBACK");
+        return NextResponse.json({ error: "queue_expired" }, { status: 409 });
+      }
+      if (ackedSeq > 0) {
+        await client.query(
+          `UPDATE intl_sync_branches SET last_acked_seq = GREATEST(last_acked_seq, $2), updated_at = now()
+           WHERE branch_id = $1`,
+          [branchId, ackedSeq]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   return NextResponse.json({
