@@ -188,11 +188,15 @@ export async function auth(): Promise<{ user: UserSession } | null> {
   const session = await verifyToken(token);
   if (!session) return null;
   const userResult = await query(
-    "SELECT id, email, name, role, password_changed_at FROM users WHERE id = $1 LIMIT 1",
+    "SELECT id, email, name, role, password_changed_at, status FROM users WHERE id = $1 LIMIT 1",
     [session.id]
   );
   const user = userResult.rows[0];
   if (!user) return null;
+
+  // บัญชีที่ถูกระงับต้องใช้ session เดิมไม่ได้ทันที ไม่ใช่รอ JWT หมดอายุ
+  // (ตอน login ก็ปฏิเสธบัญชี Inactive อยู่แล้ว — ต้องบังคับที่ทุก request ด้วย)
+  if (String(user.status ?? "").toLowerCase() === "inactive") return null;
 
   // Session ที่ออกก่อนการรีเซ็ตรหัสผ่านต้องใช้ไม่ได้อีกต่อไป
   // เปรียบเทียบที่ความละเอียด "วินาที" เพราะ JWT iat (setIssuedAt) ตัดเป็นวินาที

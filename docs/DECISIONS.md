@@ -462,3 +462,15 @@
 - Verification: disposable E2E (`fnb_test` -> hub `mbs_test`): seeded payload produced invoice INV001 (net 100, VAT 7) + payment + 2 journals; replay created no duplicates; a real FNB staff order paid via API (enriched INTL payload with items/total) applied as INV002 (net 160, VAT 11.2) after one failed attempt (product_id cast) and successful retry. `tsc`/`eslint` clean both repos; bridge unit tests 26/26.
 - Rollback: set `INTL_SYNC_APPLY_ENABLED=false` (hub returns to staging-only); revert commits to remove the service extraction.
 - Status: implemented locally (PoC, flag-gated). No prod apply/deploy.
+
+### [2026-12-15] Admin-only payment deletion + inactive accounts lose sessions immediately
+
+- Context: security review found (1) `DELETE /api/payments/[id]` (which also deletes the linked receipt journal) checked only for a session + company scope + quota, so any logged-in user of the company could delete financial records, and (2) `auth()` loaded the user row but never checked `status`, so a suspended account kept working with its existing JWT until expiry even though login already refuses `Inactive`.
+- Decision:
+  1. `DELETE /api/payments/[id]` requires `isAdmin(userId)` (admin/superadmin, same helper as payroll/groups routes) before touching the database; non-admin gets `403`.
+  2. `auth()` selects `status` and returns `null` when the account is `Inactive` (case-insensitive), so every route that uses `auth()` loses the session immediately.
+- Alternatives considered: permission-based gate (`payments.delete` via group_permissions) for the delete route; rejecting only non-`active` statuses in `auth()`. Chosen: admin-only matches the current Core convention for destructive financial actions, and blocking `Inactive` preserves existing login semantics without guessing other status values.
+- Why: financial deletion must not be available to regular users, and account suspension must take effect on the next request, not after JWT expiry.
+- Impacted files/modules: `app/api/payments/[id]/route.ts`, `lib/auth.ts`.
+- Rollback plan: revert the two hunks; no schema or data change.
+- Status: implemented locally; `tsc --noEmit` and eslint pass. No push/deploy.

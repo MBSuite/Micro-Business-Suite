@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import pool, { query } from "@/lib/db";
 import { auth, getUserCompanyId } from "@/lib/auth";
+import { isAdmin } from "@/lib/permissions";
 
 async function isAuthenticated(): Promise<boolean> {
   const session = await auth();
@@ -112,6 +113,10 @@ export async function DELETE(
     const { id } = await params;
 
     const session = await auth();
+    // ลบรายการรับชำระ + journal ที่ผูกอยู่ = งานการเงินที่ย้อนกลับยาก → เฉพาะแอดมิน
+    if (!session?.user?.id || !(await isAdmin(session.user.id))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const companyId = await getUserCompanyId(session?.user?.id);
     const { assertCompanyQuota } = await import("@/lib/company-gate");
     const quota = await assertCompanyQuota(session?.user?.id);
