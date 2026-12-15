@@ -94,13 +94,14 @@ test("Rental and Hotel signup can log in and render their company dashboard", as
           body: JSON.stringify({ email, password: "test-password-only" }),
         });
         assert.equal(loginResponse.status, 200, `${businessType} account should log in`);
+        // Sync กับพฤติกรรมปัจจุบัน: ผู้สมัครที่สร้างบริษัทคือเจ้าของบริษัท = admin คนแรก (app/register/actions.ts, กฎ 2026-12-13)
         assert.deepEqual(await loginResponse.json(), {
           success: true,
           user: {
             id: userResult.rows[0].id,
             email,
             name,
-            role: "user",
+            role: "admin",
           },
         });
         const sessionCookie = loginResponse.headers.get("set-cookie")?.split(";")[0];
@@ -119,6 +120,20 @@ test("Rental and Hotel signup can log in and render their company dashboard", as
           dashboardHtml.includes(name),
           `${businessType} dashboard should display the newly registered company name`,
         );
+
+        // Sync กับ guard ปัจจุบัน: ผู้สมัครคือ admin คนเดียวของบริษัท → ลบตรง ๆ ต้องได้ 409
+        // (กันลบ company administrator คนสุดท้าย — DELETE /api/users/[id])
+        const blockedDeleteResponse: Response = await fetch(
+          `${process.env.MBS_TEST_BASE_URL}/api/users/${userResult.rows[0].id}`,
+          {
+            method: "DELETE",
+            headers: { Cookie: `session-token=${adminToken}` },
+          }
+        );
+        assert.equal(blockedDeleteResponse.status, 409, "deleting the sole company administrator should be blocked");
+
+        // ปรับ fixture เป็นสมาชิกทั่วไป (ไม่ใช่ admin คนสุดท้าย) แล้วลบผ่าน API ได้ตามเจตนาเดิมของเทสต์
+        await client.query("UPDATE users SET role = 'user' WHERE id = $1", [userResult.rows[0].id]);
 
         const deleteResponse: Response = await fetch(
           `${process.env.MBS_TEST_BASE_URL}/api/users/${userResult.rows[0].id}`,

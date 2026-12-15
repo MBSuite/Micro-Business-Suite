@@ -114,12 +114,19 @@ export async function createPayment(data: any) {
     let isService = false;
     
     if (data.invoiceId) {
-      const invRes = await client.query("SELECT vat_amount, is_service FROM invoices WHERE id = $1", [data.invoiceId]);
+      // Tenant-scope (BACKLOG P3/P4, 2026-12-16): ห้ามบันทึกชำระ/เปลี่ยนสถานะ invoice ข้ามบริษัท
+      // pattern เดียวกับ markInvoiceAsPaid/updateInvoice — เช็คเจ้าของก่อนแตะข้อมูล
+      const own = await client.query("SELECT company_id FROM invoices WHERE id = $1", [data.invoiceId]);
+      if (own.rows.length === 0 || Number(own.rows[0]?.company_id ?? 0) !== companyId) {
+        await client.query("ROLLBACK");
+        return { success: false, error: "ไม่พบเอกสาร" };
+      }
+      const invRes = await client.query("SELECT vat_amount, is_service FROM invoices WHERE id = $1 AND company_id = $2", [data.invoiceId, companyId]);
       if (invRes.rows.length > 0) {
         vatAmount = Number(invRes.rows[0].vat_amount || 0);
         isService = invRes.rows[0].is_service === true;
       }
-      await client.query("UPDATE invoices SET status = 'paid' WHERE id = $1", [data.invoiceId]);
+      await client.query("UPDATE invoices SET status = 'paid' WHERE id = $1 AND company_id = $2", [data.invoiceId, companyId]);
     }
     
     const res = await client.query(
@@ -206,7 +213,16 @@ export async function getPaymentVouchers() {
 }
 
 export async function getInvoiceItems(id: string | number) {
+  // Tenant-scope (BACKLOG P3/P4, 2026-12-16): ต้องมี session และ invoice ต้องเป็นของบริษัทเดียวกันเท่านั้น
+  // (ไฟล์นี้คือตัวที่ app/actions barrel export ไปใช้จริง — EditInvoiceClient เรียกผ่าน "@/app/actions")
+  const session = await auth();
+  if (!session?.user?.id) return { success: false, error: "กรุณาเข้าสู่ระบบก่อนบันทึก" };
+  const companyId = await getUserCompanyId(session.user.id);
   try {
+    const own = await query("SELECT company_id FROM invoices WHERE id = $1", [id]);
+    if (own.rows.length === 0 || Number(own.rows[0]?.company_id ?? 0) !== companyId) {
+      return { success: false, error: "ไม่พบเอกสาร" };
+    }
     const { rows } = await query(`SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY id ASC`, [id]);
     return { success: true, data: rows };
   } catch (error: any) {

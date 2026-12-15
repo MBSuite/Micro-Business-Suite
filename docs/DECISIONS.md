@@ -474,3 +474,15 @@
 - Impacted files/modules: `app/api/payments/[id]/route.ts`, `lib/auth.ts`.
 - Rollback plan: revert the two hunks; no schema or data change.
 - Status: implemented locally; `tsc --noEmit` and eslint pass. No push/deploy.
+
+### [2026-12-16] Tenant-scope for payment/invoice actions + integration harness sync (BACKLOG P1/P3/P4)
+
+- Context: verifying BACKLOG P1/P3/P4 against current code found dashboard queries and invoice/expense pages already company-scoped, but two server actions still crossed tenants: `createPayment` (`app/actions/vouchers.ts`) read and marked `paid` any invoice by id without a company check, and `getInvoiceItems` (two copies: `vouchers.ts` — the one the actions barrel exports — and `invoices.ts`) returned items for any invoice id with no session/company check at all. The integration harness had also drifted from current behavior (quota gate blocking a bare-seed company in the member-delete test; registration now creates the company owner as `admin`, who cannot be deleted as sole company administrator).
+- Decision:
+  1. `createPayment`: inside the transaction, own-check the invoice (`SELECT company_id` vs session company; mismatch → rollback + "ไม่พบเอกสาร") before reading VAT/service flags; the status update also filters by `company_id` (defense in depth) — same pattern as `markInvoiceAsPaid`/`updateInvoice`.
+  2. `getInvoiceItems` (both copies): require session, resolve session company, own-check the invoice before returning items.
+  3. Harness sync only (no product behavior change): static source guards in `tests/tenant-scope-guards.test.mjs`; integration cases for cross-company `/api/vouchers` and dashboard non-disclosure; member-delete seed now sets a valid `trial_end`; registration test expects owner role `admin` and asserts the sole-administrator delete guard (409) before demoting the fixture to `user` for the delete-flow assertion.
+- Verification: `tsc --noEmit` ✓ · eslint 0 errors (331 pre-existing warnings unchanged) · `npm test` ✓ (incl. 6 new tenant-scope guards) · `npm run test:integration` on disposable DB only: 17/17 + 2/2 ✓. Schema probe (read-only): `company_id` exists on journal_entries/reminders/payment_vouchers/invoices/expenses/contacts/users/payments; `chart_of_accounts` has none (dashboard journal queries are company-scoped, so no cross-tenant leak through account ids).
+- Impacted files/modules: `app/actions/vouchers.ts`, `app/actions/invoices.ts`, `tests/tenant-scope-guards.test.mjs`, `tests/integration-security.test.mjs`, `tests/integration-registration.test.ts`, `docs/BACKLOG.md`.
+- Rollback plan: revert this commit; no schema or data change.
+- Status: implemented locally; no push/deploy (push requires owner TOTP).

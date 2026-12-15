@@ -301,7 +301,15 @@ export async function deleteInvoice(id: string | number) {
 }
 
 export async function getInvoiceItems(id: string | number) {
+  // Tenant-scope (BACKLOG P3, 2026-12-16): ต้องมี session และ invoice ต้องเป็นของบริษัทเดียวกันเท่านั้น
+  const session = await auth();
+  if (!session?.user?.id) return { success: false, error: "กรุณาเข้าสู่ระบบก่อนบันทึก" };
+  const companyId = await getUserCompanyId(session.user.id);
   try {
+    const own = await query("SELECT company_id FROM invoices WHERE id = $1", [id]);
+    if (own.rows.length === 0 || Number(own.rows[0]?.company_id ?? 0) !== companyId) {
+      return { success: false, error: "ไม่พบเอกสาร" };
+    }
     const { rows } = await query(`SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY id ASC`, [id]);
     return { success: true, data: rows };
   } catch (error: any) {

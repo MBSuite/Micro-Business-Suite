@@ -240,8 +240,10 @@ test("legacy webhook rejects users without a valid company mapping", async (t) =
 test("admin can delete a company member and deleted sessions are invalid", async (t) => {
   if (!skipUnlessConfigured(t)) return;
   const fixture = `member_delete_${Date.now()}`;
+  // Sync กับ quota gate (G0-3): บริษัทที่ trial_end ว่างและไม่ใช่บริษัทหลักจะถูก assertCompanyQuota บล็อก (403)
+  // seed ให้เป็น trial ที่ถูกต้องเหมือนตอนสมัครจริง (register: trial_end = +30 วัน)
   const company = await client.query(
-    "INSERT INTO companies (name) VALUES ($1) RETURNING id",
+    "INSERT INTO companies (name, trial_end) VALUES ($1, NOW() + INTERVAL '30 days') RETURNING id",
     [fixture],
   );
   const admin = await client.query(
@@ -600,5 +602,125 @@ test("two-factor authentication can be enrolled and used for login", async (t) =
     await client.query("DELETE FROM user_recovery_codes WHERE user_id = $1", [userId]);
     await client.query("DELETE FROM users WHERE id = $1", [userId]);
     await client.query("DELETE FROM companies WHERE id = $1", [company.rows[0].id]);
+  }
+});
+
+// BACKLOG P4 (2026-12-16): GET /api/vouchers ต้องคืนเฉพาะของบริษัท session เท่านั้น
+test("cross-company vouchers API returns only own-company vouchers", async (t) => {
+  if (!skipUnlessConfigured(t)) return;
+  const fixture = `vouchers_${Date.now()}`;
+  const companies = await client.query(
+    "INSERT INTO companies (name) VALUES ($1), ($2) RETURNING id",
+    [`${fixture}_a`, `${fixture}_b`],
+  );
+  const user = await client.query(
+    "INSERT INTO users (name, email, password, role, status, company_id) VALUES ($1, $2, $3, 'user', 'active', $4) RETURNING id",
+    ["Voucher Reader", `${fixture}@security-test.invalid`, "not-a-password", companies.rows[0].id],
+  );
+  const voucherA = await client.query(
+    "INSERT INTO payment_vouchers (voucher_no, issue_date, amount, status, company_id) VALUES ($1, CURRENT_DATE, 10, 'issued', $2) RETURNING id",
+    [`${fixture}_VA`, companies.rows[0].id],
+  );
+  const voucherB = await client.query(
+    "INSERT INTO payment_vouchers (voucher_no, issue_date, amount, status, company_id) VALUES ($1, CURRENT_DATE, 20, 'issued', $2) RETURNING id",
+    [`${fixture}_VB`, companies.rows[1].id],
+  );
+
+  try {
+    const token = await tokenFor("user", String(user.rows[0].id));
+    const response = await request("/api/vouchers", { token });
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.ok(body.includes(`${fixture}_VA`), "own-company voucher should be listed");
+    assert.ok(!body.includes(`${fixture}_VB`), "cross-company voucher must not be listed");
+
+    const anonymous = await request("/api/vouchers");
+    assert.equal(anonymous.status, 401, "vouchers API without session should be 401");
+  } finally {
+    await client.query("DELETE FROM payment_vouchers WHERE id = $1 OR id = $2", [
+      voucherA.rows[0].id,
+      voucherB.rows[0].id,
+    ]);
+    await client.query("DELETE FROM users WHERE id = $1", [user.rows[0].id]);
+    await client.query("DELETE FROM companies WHERE id = $1 OR id = $2", [
+      companies.rows[0].id,
+      companies.rows[1].id,
+    ]);
+  }
+});
+
+// BACKLOG P1 (2026-12-16): dashboard ของบริษัท A ต้องไม่แสดงยอด/รายการของบริษัท B
+test("dashboard does not disclose another company's records", async (t) => {
+  if (!skipUnlessConfigured(t)) return;
+  const fixture = `dash_${Date.now()}`;
+  const companies = await client.query(
+    "INSERT INTO companies (name) VALUES ($1), ($2) RETURNING id",
+    [`${fixture}_a`, `${fixture}_b`],
+  );
+  const [companyA, companyB] = companies.rows;
+  const user = await client.query(
+    "INSERT INTO users (name, email, password, role, status, company_id) VALUES ($1, $2, $3, 'user', 'active', $4) RETURNING id",
+    ["Dashboard Reader", `${fixture}@security-test.invalid`, "not-a-password", companyA.id],
+  );
+  const contactB = await client.query(
+    "INSERT INTO contacts (name, email, phone, address, tax_id, company_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    [`${fixture}_b_contact`, `${fixture}b@private.invalid`, "000", "Private", "b-tax", companyB.id],
+  );
+  const invoiceB = await client.query(
+    "INSERT INTO invoices (invoice_number, issue_date, contact_id, net_amount, vat_amount, status, company_id) VALUES ($1, CURRENT_DATE, $2, 987654321, 0, 'pending', $3) RETURNING id",
+    [`${fixture}_BINV`, contactB.rows[0].id, companyB.id],
+  );
+  const expenseB = await client.query(
+    "INSERT INTO expenses (expense_number, title, contact_id, amount, expense_date, company_id) VALUES ($1, $2, $3, 876543219, CURRENT_DATE, $4) RETURNING id",
+    [`${fixture}_BEXP`, "Private expense", contactB.rows[0].id, companyB.id],
+  );
+  const reminderB = await client.query(
+    "INSERT INTO reminders (title, due_date, status, company_id) VALUES ($1, CURRENT_DATE + INTERVAL '7 days', 'pending', $2) RETURNING id",
+    [`${fixture}_BREM`, companyB.id],
+  );
+  const invoiceA = await client.query(
+    "INSERT INTO invoices (invoice_number, issue_date, net_amount, vat_amount, status, company_id) VALUES ($1, CURRENT_DATE, 1234567, 0, 'pending', $2) RETURNING id",
+    [`${fixture}_AINV`, companyA.id],
+  );
+  const reminderA = await client.query(
+    "INSERT INTO reminders (title, due_date, status, company_id) VALUES ($1, CURRENT_DATE + INTERVAL '7 days', 'pending', $2) RETURNING id",
+    [`${fixture}_AREM`, companyA.id],
+  );
+
+  try {
+    const token = await tokenFor("user", String(user.rows[0].id));
+    const response = await request("/", { token });
+    assert.equal(response.status, 200, `dashboard should render for own-company user, got ${response.status}`);
+    const html = await response.text();
+    // positive controls: ข้อมูลของ A ต้องแสดง (ไม่งั้นเทสต์ว่างเปล่า)
+    assert.ok(html.includes(`${fixture}_AREM`), "own-company reminder should be rendered on dashboard");
+    assert.ok(
+      html.includes("1,234,567") || html.includes("1234567"),
+      "own-company pending total should be rendered on dashboard",
+    );
+    // ข้อมูลของ B ต้องไม่รั่ว
+    assert.ok(!html.includes(`${fixture}_BINV`), "cross-company invoice number must not be rendered");
+    assert.ok(!html.includes(`${fixture}_BREM`), "cross-company reminder must not be rendered");
+    assert.ok(
+      !html.includes("987,654,321") && !html.includes("987654321"),
+      "cross-company invoice total must not leak into dashboard stats",
+    );
+    assert.ok(
+      !html.includes("876,543,219") && !html.includes("876543219"),
+      "cross-company expense total must not leak into dashboard stats",
+    );
+  } finally {
+    await client.query("DELETE FROM invoices WHERE id = $1 OR id = $2", [
+      invoiceA.rows[0].id,
+      invoiceB.rows[0].id,
+    ]);
+    await client.query("DELETE FROM expenses WHERE id = $1", [expenseB.rows[0].id]);
+    await client.query("DELETE FROM reminders WHERE id = $1 OR id = $2", [
+      reminderA.rows[0].id,
+      reminderB.rows[0].id,
+    ]);
+    await client.query("DELETE FROM contacts WHERE id = $1", [contactB.rows[0].id]);
+    await client.query("DELETE FROM users WHERE id = $1", [user.rows[0].id]);
+    await client.query("DELETE FROM companies WHERE id = $1 OR id = $2", [companyA.id, companyB.id]);
   }
 });

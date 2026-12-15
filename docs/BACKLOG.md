@@ -1,10 +1,10 @@
 # Backlog (Micro Business Suite)
 
 รายการงานค้างที่ตรวจสอบแล้วจริง (probe/grep จากโค้ดจริง ไม่ใช่การเดา) —
-เรียงตามลำดับความสำคัญคร่าวๆ อัปเดตล่าสุด: 2026-11-21
+เรียงตามลำดับความสำคัญคร่าวๆ อัปเดตล่าสุด: 2026-12-16
 
-> หมายเหตุ: เนื้อหานี้เป็นรายงานข้อเท็จจริง + แนวทางแนะนำ — ยังไม่ได้รับอนุมัติให้ลงมือทำ
-> เริ่มงานแต่ละรายการเมื่อพี่ (เจ้าของ) สั่งเท่านั้น
+> หมายเหตุ: เนื้อหานี้เป็นรายงานข้อเท็จจริง + แนวทางแนะนำ — เริ่มงานแต่ละรายการเมื่อพี่ (เจ้าของ) สั่งเท่านั้น
+> **อัปเดต 2026-12-16:** พี่ฆังสั่งให้ทำต่อรายการ P1/P3/P4 ในรอบนี้และปิดงานแล้ว (ดูสถานะแต่ละข้อ); P2 (rebrand) ยังเลื่อนตามคำสั่งเดิม ไม่ได้เริ่มในรอบนี้ — ไฟล์นี้คือแหล่งหลักเพียงไฟล์เดียว (สำเนาใน repo MBSuite.Dev ถูกแทนที่ด้วยตัวชี้มาที่นี่แล้ว)
 
 ---
 
@@ -40,37 +40,32 @@
 - inventory_variants: UI จัดการสี/ไซส์/ประเภท (มี migration แล้ว, scaffold page)
 - employee_sales: ยอดขายรายพนักงาน (scaffold)
 - offline_mode: sync offline (scaffold)
-- P1-P4 ด้านล่าง (cross-company leak, rebrand, IDOR, vouchers API)
+- P1–P4 ด้านล่าง (P1/P3/P4 ปิดงานแล้ว 16/12/2569; P2 rebrand ยังเลื่อนตามคำสั่งเดิม)
 
 ## P1 — Dashboard อ่านข้อมูลข้ามบริษัท (cross-company leak)
 
-**สถานะ:** แก้ใน code แล้ว (query มี company scope แล้ว) — ต้อง sync integration test/harness ก่อนปิดงาน
+**สถานะ:** ✅ ปิดงานแล้ว 2026-12-16 (โค้ด scope ครบ + probe schema + sync integration test/harness ผ่านครบ)
 
-**ข้อเท็จจริง (ตรวจสอบแล้ว):**
-- `app/page.tsx:38` `getDashboardData()` รัน query โดยไม่มี company filter:
-  - `expenses` — `app/page.tsx:54` (`WHERE expense_date >= $1` เท่านั้น)
-  - `journal_entries` — `app/page.tsx:69`, `:86`, `:113`
-  - `invoices` — `app/page.tsx:106`, `:111`
-  - `users` (Pending) — `app/page.tsx:125`
-  - `contacts` (customer count) — `app/page.tsx:143`
-- `app/actions/settings.ts:76` `getDashboardAlerts()` ดึง `reminders` (`:78`) + unpaid `invoices` (`:79`) `LIMIT 5` จากทุกบริษัท
+**ข้อเท็จจริงปัจจุบัน (ตรวจโค้ดจริง 16/12/2569):**
+- `app/page.tsx` `getDashboardData(companyId)` — ทุก query มี company filter แล้ว: `expenses`, `journal_entries` (3 queries), `invoices` (2 queries), `users` (Pending), `contacts` ล้วนมี `company_id = $n` จาก session company (`getUserCompanyId`)
+- `app/actions/settings.ts` `getDashboardAlerts()` — `reminders` (`WHERE due_date >= NOW() AND status='pending' AND company_id = $1`) และ unpaid `invoices` (`company_id = $1`) มี scope แล้ว
+- (บันทึกเดิม 21/11: queries ชุดนี้เคยไม่มี filter — ถูกแก้ไปแล้วก่อนรอบนี้ เหลือเพียง sync harness ตามที่ระบุไว้)
 
-**จุดกำบัง (blocker):**
-- `journal_entries` ยังไม่มี column `company_id` (ต้อง probe schema จริงก่อนคิด migration —
-  ตอนนี้ `app/expense-actions.ts:12` ลบ journal ด้วย `reference_type/reference_id` ซึ่งเป็นวิธีแก้ชั่วคราว)
-- `reminders` / `chart_of_accounts` ต้อง probe ว่ามี company scope หรือไม่
+**จุดกำบังเดิม — ผล probe (read-only `information_schema`, 16/12/2569):**
+- `company_id` มีอยู่จริงใน: `journal_entries`, `reminders`, `payment_vouchers`, `invoices`, `expenses`, `contacts`, `users`, `payments` → ไม่ต้อง migration เพิ่มสำหรับ P1
+- `chart_of_accounts` **ไม่มี** `company_id` (ผังบัญชีกลาง) — ไม่รั่วข้ามบริษัทใน dashboard เพราะแถว `journal_entries` ที่นำมาบวก/แสดงถูกกรองด้วย `je.company_id` แล้ว subquery ฝั่ง accounts เป็นเพียงตัวกรองประเภทรายการเท่านั้น
 
-**แนวทางแนะนำ:**
-1. Probe schema จริงของ `journal_entries`, `reminders` (lib/db.ts + prod)
-2. เพิ่ม migration `company_id` (idempotent, guarded FK, backfill จาก reference invoice/expense ของบริษัท)
-3. Filter ทุก query ใน `getDashboardData()` + `getDashboardAlerts()` ด้วย session company
-4. เพิ่มการ์ด `journal_entries`/`reminders` ใน harness schema + เพิ่ม integration test
+**ที่ทำในรอบปิดงาน (16/12/2569):**
+1. ยืนยันโค้ดทุก query ของ `getDashboardData()` + `getDashboardAlerts()` มี company scope (grep/read ครบ)
+2. Static guards: `tests/tenant-scope-guards.test.mjs` (เคส P1 — รันใน `npm test`)
+3. Integration test: เคส "dashboard does not disclose another company's records" ใน `tests/integration-security.test.mjs` (seed บริษัท B ที่มี invoice/expense/reminder ยอดเฉพาะตัว แล้วเปิด dashboard ด้วย session บริษัท A ต้องไม่เห็น พร้อม positive control ข้อมูล A ต้องแสดง) — ผ่านใน `npm run test:integration` (17/17 + 2/2, disposable DB)
+4. Schema ของ harness (`tests/integration/schema.sql`) มี `company_id` ในตารางที่เกี่ยวครบแล้ว ไม่ต้องแก้
 
 ---
 
 ## P2 — เปลี่ยนโลโก้ + ชื่อแอพอย่างเป็นทางการ "Micro-Business-Suite"
 
-**สถานะ:** ค้าง/เลื่อน (พี่สั่งปล่อยไปก่อน 2026-09-25 — ค่อยกลับมาแก้ภายหลัง)
+**สถานะ:** ค้าง/เลื่อน (พี่สั่งปล่อยไปก่อน 2026-09-25 — ค่อยกลับมาแก้ภายหลัง) · ทบทวน 16/12/2569: ยังเลื่อนตามคำสั่งเดิม ไม่ได้เริ่มในรอบงาน P1/P3/P4
 
 **Decision ที่พี่กำหนดไว้แล้ว:**
 - โลโก้ทางการ = `public/Gemini_Generated_Image_myw1u2myw1u2myw1 (1).png`
@@ -96,26 +91,28 @@
 
 ## P3 — IDOR หน้าอ่าน/แก้ invoices & expenses ตาม id
 
-**สถานะ:** แก้ใน code แล้ว (invoices list + edit/preview/wht50/expenses อิง `company_id` ผ่าน migration + query filter) — รอ sync integration test/harness ก่อนปิดงาน
+**สถานะ:** ✅ ปิดงานแล้ว 2026-12-16 (pages/actions มี company scope ครบ + ปิดรูที่เหลือใน actions + sync integration test/harness ผ่านครบ)
 
-**ข้อเท็จจริง (ตรวจสอบแล้ว — จุดที่ยัง query โดยไม่ filter company):**
-- `app/invoices/page.tsx:20` — รายการ invoices
-- `app/invoices/edit/[id]/page.tsx:11`
-- `app/invoices/preview/[id]/page.tsx:15`
-- `app/invoices/wht50/[id]/page.tsx:15`
-- `app/expenses/[id]/wht53/page.tsx:15`
+**สถานะปัจจุบันที่ตรวจยืนยันแล้ว (16/12/2569):**
+- หน้าทั้ง 5 จุดมี scope แล้ว: `app/invoices/page.tsx` (list: `i.company_id = $1`), `app/invoices/edit/[id]/page.tsx`, `app/invoices/preview/[id]/page.tsx`, `app/invoices/wht50/[id]/page.tsx` (ทั้งหมด `i.id = $1 AND i.company_id = $2`) และ `app/expenses/[id]/wht53/page.tsx` (`e.id = $1 AND e.company_id = $2`) — ทุกหน้าเริ่มด้วย `auth()` → `getUserCompanyId()` ตาม pattern WS-3 #4
+- `app/api/invoices/delete/route.ts`: ต้องเป็น admin (`canAccessAdmin`) + quota gate แล้ว delegate ให้ `deleteInvoice` ซึ่ง own-check บริษัทใน transaction ก่อนลบ
+- Actions ฝั่ง invoices: `updateInvoice`/`deleteInvoice` own-check `company_id` ใน transaction ก่อนแก้/ลบทุกครั้ง; `markInvoiceAsPaid` own-check ก่อน UPDATE
 
-**แนวทางแนะนำ:**
-- ทำตาม pattern ที่ปิด quotations แล้ว (WS-3 #4): `auth()` → `getUserCompanyId()` →
-  `WHERE i.company_id = $n`
-- ตรวจ/api route ที่เกี่ยวข้องด้วย (`app/api/invoices/delete/route.ts`) ว่ามี company check
-- หา caller ทุกจุดก่อนแก้ (บางหน้าเรียก server action ที่ filter ไปแล้วก็ไม่ต้องซ้ำ)
+**รูที่เหลือที่ปิดในรอบนี้ (16/12/2569):**
+- `createPayment` (`app/actions/vouchers.ts`) เดิม SELECT + `UPDATE invoices SET status='paid'` ตาม `id` อย่างเดียวโดยไม่เช็คบริษัท → เพิ่ม own-check ใน transaction (ไม่ตรงบริษัท → rollback + "ไม่พบเอกสาร") และเติม `AND company_id` ใน UPDATE/SELECT (defense in depth)
+- `getInvoiceItems` มี 2 สำเนา (`app/actions/vouchers.ts` คือตัวที่ barrel `@/app/actions` export ให้ `EditInvoiceClient` ใช้จริง และ `app/actions/invoices.ts`) — ทั้งคู่เดิมไม่มี auth/scope เลย → เพิ่ม session + own-check เหมือนกันทั้งสองไฟล์
+
+**Harness ที่ sync ในรอบนี้:**
+- เดิมมี integration test หน้า invoices/expenses ข้ามบริษัทอยู่แล้ว (`cross-company invoice and contact pages do not disclose records` — assert 404/ไม่รั่ว) ใช้งานได้ต่อเนื่อง
+- เพิ่ม static guards `tests/tenant-scope-guards.test.mjs` (เคส P3/P4: pages scope, createPayment own-check, getInvoiceItems ทั้งสองไฟล์)
+- แก้ harness drift เดิม 2 จุดที่ทำให้ชุด integration เขียวไม่ครบ: seed บริษัทในเทสต์ลบสมาชิกให้มี `trial_end` ที่ถูกต้องตาม quota gate ใหม่ และเทสต์ registration ให้ตรงพฤติกรรมปัจจุบัน (ผู้สมัคร = admin คนแรกของบริษัท + guard ห้ามลบ admin คนสุดท้ายตอบ 409)
+- ผลรัน: `npm run test:integration` (disposable DB) **17/17 + 2/2 ผ่าน exit 0**
 
 ---
 
 ## P4 — หน้า vouchers list เชื่อม API ที่ไม่มีอยู่ (dead-end)
 
-**สถานะ:** แก้แล้ว — สร้าง `app/api/vouchers/route.ts` (GET, session + company filter, เรนด์จาก `getPaymentVouchers`) แล้ว ✅
+**สถานะ:** ✅ ปิดแล้วและยืนยันซ้ำ 16/12/2569 — `app/api/vouchers/route.ts` มีอยู่จริง (GET, ต้องมี session → 401 ถ้าไม่มี, กรอง `WHERE company_id = $1` จาก session company) และ `getPaymentVouchers` ใน actions ก็ scope แบบเดียวกัน; เพิ่ม integration test "cross-company vouchers API returns only own-company vouchers" ผ่านใน harness รอบ 16/12 (ดู P3 ด้านบน)
 
 **ข้อเท็จจริง (ตรวจสอบแล้ว):**
 - `app/vouchers/page.tsx:123` `fetch('/api/vouchers')`
@@ -134,3 +131,4 @@
   (WS-3 #5): payment_vouchers.company_id + tax-reports/rd-api scope + aiAudit superadmin-gate +
   quota รวม vouchers + Google Drive export/Profit & Loss filter + harness 6/6
 - commit `031c6ce` — `feat(gating): tenant-scope quotations and expenses to company` (WS-3 #4)
+- 2026-12-16 — ปิด P1/P3/P4 รอบ sync: own-check ใน `createPayment` + `getInvoiceItems` (2 สำเนา), static guards `tests/tenant-scope-guards.test.mjs`, integration cases (vouchers API/dashboard ไม่รั่วข้ามบริษัท) และแก้ harness drift (member-delete seed ตาม quota gate, registration owner-admin + guard ลบ admin คนสุดท้าย 409) — หลักฐาน: `npm test` ผ่าน + `test:integration` 17/17 + 2/2 (ดู `docs/DECISIONS.md` หัวข้อ 2026-12-16)
