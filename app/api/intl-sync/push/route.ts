@@ -242,9 +242,10 @@ export async function POST(req: Request) {
       applied_at timestamptz NOT NULL DEFAULT now()
     )`);
   // Draft latest-state projection (staging only — NOT Core accounting/business
-  // tables). One row per (company, branch, entity kind, entity); the event
-  // with the highest source seq wins, so replays/out-of-order deliveries are
-  // safe. Tombstones (payload.deleted=true) keep a deleted=true row.
+  // tables). One row per (company, branch, entity kind, entity).
+  // P3 owner decision (2026-12-17): merge master data by the payload `version`
+  // (newest branch write wins) instead of arrival order; equal or missing
+  // versions fall back to the source seq guard. Tombstones keep deleted=true.
   await query(`
     CREATE TABLE IF NOT EXISTS intl_sync_projection (
       id bigserial PRIMARY KEY,
@@ -361,7 +362,14 @@ export async function POST(req: Request) {
          ON CONFLICT (company_id, branch_id, entity_kind, entity_id)
          DO UPDATE SET event_type = EXCLUDED.event_type, payload = EXCLUDED.payload,
                        deleted = EXCLUDED.deleted, source_seq = EXCLUDED.source_seq, updated_at = now()
-         WHERE EXCLUDED.source_seq > intl_sync_projection.source_seq
+         WHERE CASE
+           WHEN (EXCLUDED.payload->>'version') ~ '^[0-9]+$'
+            AND (intl_sync_projection.payload->>'version') ~ '^[0-9]+$'
+           THEN (EXCLUDED.payload->>'version')::bigint > (intl_sync_projection.payload->>'version')::bigint
+             OR ((EXCLUDED.payload->>'version')::bigint = (intl_sync_projection.payload->>'version')::bigint
+                 AND EXCLUDED.source_seq > intl_sync_projection.source_seq)
+           ELSE EXCLUDED.source_seq > intl_sync_projection.source_seq
+         END
          RETURNING entity_id`,
         [companyId, branchId, entityKind, entityId, eventType, JSON.stringify(payloadObj), isDeleted, seq]
       );

@@ -486,3 +486,15 @@
 - Impacted files/modules: `app/actions/vouchers.ts`, `app/actions/invoices.ts`, `tests/tenant-scope-guards.test.mjs`, `tests/integration-security.test.mjs`, `tests/integration-registration.test.ts`, `docs/BACKLOG.md`.
 - Rollback plan: revert this commit; no schema or data change.
 - Status: implemented locally; no push/deploy (push requires owner TOTP).
+
+### [2026-12-17] INTL master-data conflict policy: versioned merge (owner decision)
+
+- Context: the INTL projection only kept the highest source seq, so arrival order decided the winner. A delayed but newer branch write could be overwritten by an older event, or the reverse. The owner chose (ข) versioned merge over plain last-write-wins-by-seq.
+- Decision:
+  1. FNB master-data events carry `version` (epoch milliseconds as a string) in `event_data` (`emitIntlMasterEvent`).
+  2. Hub projection merges by `version` when both the stored and incoming payloads have numeric versions: the newer version wins even with a lower source seq. Equal versions fall back to `source_seq` (tie-break). Missing/non-numeric versions keep the previous seq guard, so existing emitters behave exactly as before.
+  3. `order.paid` domain-apply is unchanged — it goes through the Bridge service and is idempotent by canonical key.
+- Verification: SQL simulation on disposable `mbs_test` passed all cases (newer version + lower seq wins; older version + higher seq ignored; equal version + higher seq wins; no version -> seq behaviour unchanged). Core `tsc --noEmit` clean. FNB `tsc`/eslint clean.
+- Impacted files/modules: `app/api/intl-sync/push/route.ts`; FNB `lib/intl-sync/outbox.ts`.
+- Rollback plan: revert the projection WHERE clause to `EXCLUDED.source_seq > intl_sync_projection.source_seq`; no schema or data change.
+- Status: implemented locally; no push/deploy. A live end-to-end conflict test with a real hub is still pending.
