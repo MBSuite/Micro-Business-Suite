@@ -4,7 +4,7 @@ const isDevelopment = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "exceljs", "unzipper"],
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion", "recharts", "date-fns"],
   },
