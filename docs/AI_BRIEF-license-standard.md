@@ -14,8 +14,8 @@ repo นี้คือ <MODULE_REPO> — ชื่อ module = <ชื่อ mo
 
 ขั้นตอนบังคับ (ห้ามข้าม):
 1. อ่านไฟล์นี้จริงก่อนแตะโค้ดใดๆ:
-   /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md
-   และ PRD: /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Admin/docs/PRD-user-license-management.md
+   /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md
+   และ PRD: /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Admin/docs/PRD-user-license-management.md
    ใช้ absolute path เสมอ ห้ามเดาจากความทรงจำ ห้ามเอาค่าจาก README เก่าที่ขัดกับไฟล์นี้
 
 2. ใช้มาตรฐานเดียวกันเป๊ะกับที่ Core กำหนด:
@@ -35,7 +35,7 @@ repo นี้คือ <MODULE_REPO> — ชื่อ module = <ชื่อ mo
    - ถ้า Bridge ล้มเหลว ห้ามบล็อก registration → outbox/retry + แสดงสถานะใน UI
 
 4. Migration (ถ้าจำเป็น): prefix mbs_<ชื่อ module>_<what>, idempotent, ตาม
-   /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite/docs/MODULE_MIGRATION_RUNBOOK.md
+   /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite/docs/MODULE_MIGRATION_RUNBOOK.md
    ห้ามรันกับ production ห้าม push ห้าม deploy ห้าม login Vercel
 
 5. ทำงานให้จบ End-to-End ในรอบเดียว: ตรวจ → อ่าน → แก้ → อัปเดต README/MAINTENANCE/.env.example
@@ -50,7 +50,7 @@ repo นี้คือ <MODULE_REPO> — ชื่อ module = <ชื่อ mo
 ## ⚡ เวอร์ชันสั้น (ใช้เตือนกลางทาง / repo ที่ทำไปแล้ว)
 
 ```
-อ่าน /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md
+อ่าน /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md
 แล้วทำให้ repo นี้ตรงตามมาตรฐานนั้นทุกข้อ — ห้าม copy license logic มาเอง ห้ามใช้ MBS_COMPANY_ID scope
 ห้าม push/deploy/แตะ prod — ทำ local commit แล้ว report hash + MISSING ให้ครบ
 ```
@@ -61,18 +61,18 @@ repo นี้คือ <MODULE_REPO> — ชื่อ module = <ชื่อ mo
 
 ```bash
 # 1) ต้องเจอ pointer ใน AGENTS.md ของทุก module
-grep -rn "LICENSE_STANDARD.md" /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/AGENTS.md
+grep -rn "LICENSE_STANDARD.md" /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/AGENTS.md
 
 # 2) ต้อง ไม่เจอ license logic / ตัวเซ็น key ถูก copy ไป module อื่น (ผลลัพธ์ต้องว่าง)
 grep -rln "createLicenseKey\|verifyLicenseKey\|LICENSE_PACKAGES" \
-  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/lib --include='*.ts' \
+  /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/lib --include='*.ts' \
   | grep -v -e Micro-Business-Suite -e Micro-Business-Admin
 
 # 3) Core ต้องไม่มีการเซ็น key เหลืออยู่ (guard ต้อง exit 0)
-cd /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite && pnpm check:license-authority
+cd /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite && pnpm check:license-authority
 
 # 4) ทุก repo ต้องอ้าง tier AUDIT + is_audit ใน docs
-grep -rln "AUDIT\|is_audit" /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/README.md
+grep -rln "AUDIT\|is_audit" /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/README.md
 ```
 
 ถ้า (2) มีผลลัพธ์ → AI ตัวนั้น copy logic/ตัวเซ็นไปเอง ให้สั่งถอด — ออก license ต้องทำที่ MBA เท่านั้น

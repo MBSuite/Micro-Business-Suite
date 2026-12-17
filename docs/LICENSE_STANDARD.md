@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | **Authoritative** — ทุก module ต้องปฏิบัติตาม ห้ามตีความใหม่ |
 | Owner | พี่ฆัง (owner) · ดูแลโดย OpenCode |
-| ที่อยู่ | ไฟล์นี้ = `/home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md` |
+| ที่อยู่ | ไฟล์นี้ = `/home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite/docs/LICENSE_STANDARD.md` |
 | ใช้กับ | `Micro-Business-Suite` (Core) + 7 modules: `Service`, `Retail`, `Rental`, `Pharmacy`, `Hotel`, `FNB`, `Contracts` |
 | อ้างอิงรายละเอียด | `../Micro-Business-Admin/docs/PRD-user-license-management.md` |
 | อัปเดตล่าสุด | 2026-12-10 (N1 เปลี่ยน 2026-11-25 — license authority ย้ายไป MBA) |
@@ -101,16 +101,16 @@ Migration: `migrations/mbs_core_add_audit_license.sql` (ลงทะเบีย
 ```bash
 # ตรวจว่าทุก repo อ้าง standard เดียวกัน
 grep -rn "LICENSE_STANDARD.md" \
-  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/AGENTS.md \
-  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/README.md
+  /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/AGENTS.md \
+  /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/README.md
 
 # ตรวจว่าไม่มี repo ไหน (ยกเว้น MBA) copy license logic / ตัวเซ็น key ไปเอง
 grep -rln "createLicenseKey\|verifyLicenseKey\|LICENSE_PACKAGES" \
-  /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-*/lib \
+  /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-*/lib \
   --include='*.ts' | grep -v -e Micro-Business-Suite -e Micro-Business-Admin
 
 # Core ต้องไม่มีการเซ็น key เหลืออยู่
-cd /home/neon13/workspace/services/next/BMSuite/00-PRODUCTS/Micro-Business-Suite && pnpm check:license-authority
+cd /home/neon13/workspace/services/next/MBSuite/00-PRODUCTS/Micro-Business-Suite && pnpm check:license-authority
 ```
 
 ผลที่คาด: บรรทัดแรกเจอ pointer ในทุก repo; บรรทัดที่สอง **ไม่มีผลลัพธ์** (ยกเว้น Core verify-only และ MBA authority); guard exit 0
