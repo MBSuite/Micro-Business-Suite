@@ -148,6 +148,7 @@ export default function Sidebar({
 
       {/* Sidebar main body */}
       <aside 
+        style={{ fontFamily: 'Geist, "Geist Fallback", Arial, Helvetica, sans-serif' }}
         className={cn(
           "bg-slate-900 text-slate-300 transition-all duration-500 flex flex-col shadow-2xl z-60 fixed lg:static w-[min(280px,86vw)] bg-[#0F172A] h-screen lg:h-auto lg:self-stretch overflow-hidden",
           // Desktop Widths
