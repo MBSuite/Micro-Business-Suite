@@ -498,3 +498,15 @@
 - Impacted files/modules: `app/api/intl-sync/push/route.ts`; FNB `lib/intl-sync/outbox.ts`.
 - Rollback plan: revert the projection WHERE clause to `EXCLUDED.source_seq > intl_sync_projection.source_seq`; no schema or data change.
 - Status: implemented locally; no push/deploy. A live end-to-end conflict test with a real hub is still pending.
+
+### [2026-12-18] Custom Forms / Form Builder: per-company field definitions
+
+- Context: `/custom-forms` was an empty placeholder. The owner chose to persist definitions in the real database (approved, TOTP confirmed) instead of a browser-only store.
+- Decision:
+  1. New table `custom_field_defs` (company-scoped, unique `(company_id, module, field_key)`, typed via CHECK on `field_type`), migration `migrations/mbs_core_custom_field_defs.sql`, added to the bootstrap runner.
+  2. Definitions only for now: entity forms read definitions; storing user-entered values on documents is a separate follow-up (needs a decisions on where values live).
+  3. API `/api/custom-fields` (+ `/[id]`) is auth + admin guarded and company-scoped; UI is `/custom-forms` with live preview.
+- Verification: SQL and full CRUD tested on disposable `core_f04_test` (127.0.0.1:54329) with browser clicks (create/edit/toggle/delete/duplicate 409); after owner TOTP, migration applied to production Neon and the page verified on the prod-DB dev server (test rows removed). `tsc --noEmit`, eslint (new files), `next build` pass.
+- Impacted files/modules: `migrations/mbs_core_custom_field_defs.sql`, `scripts/bootstrap-init-db.mjs`, `lib/custom-fields.shared.ts`, `lib/custom-fields.ts`, `app/api/custom-fields/**`, `app/custom-forms/**`.
+- Rollback plan: `DROP TABLE custom_field_defs;` and revert the commit (no other table depends on it yet).
+- Status: implemented and committed locally; no push/deploy.
