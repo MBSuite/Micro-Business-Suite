@@ -86,6 +86,12 @@ export default function AdminCustomersPage() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [details, setDetails] = useState<{ customer: Customer; events: SubscriptionEvent[]; users: UserRow[] } | null>(null);
 
+  // สร้างลูกค้าใหม่ผ่านฟอร์ม (ไม่ใช้ window.prompt) — validation ฝั่ง client + แสดง error จาก API
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createMaxUsers, setCreateMaxUsers] = useState("2");
+  const [createErr, setCreateErr] = useState("");
+
   const warn = (msg: string) => window.confirm(msg);
 
   const load = async () => {
@@ -165,21 +171,29 @@ export default function AdminCustomersPage() {
     } finally { setSaving(false); }
   };
 
-  const onCreateCustomer = async () => {
-    const name = prompt("ชื่อบริษัทลูกค้า (create พร้อม trial 30 วัน):");
-    if (!name) return;
-    setSaving(true); setError("");
+  const onCreateCustomer = () => {
+    setCreateName(""); setCreateMaxUsers("2"); setCreateErr(""); setCreateOpen(true);
+  };
+
+  const submitCreateCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = createName.trim();
+    const maxUsers = Number(createMaxUsers);
+    if (name.length < 2) { setCreateErr("กรุณากรอกชื่อบริษัท/ลูกค้าอย่างน้อย 2 ตัวอักษร"); return; }
+    if (!Number.isInteger(maxUsers) || maxUsers < 1 || maxUsers > 50) { setCreateErr("จำนวนผู้ใช้ต้องเป็นจำนวนเต็ม 1–50"); return; }
+    setSaving(true); setCreateErr("");
     try {
       const res = await fetch("/api/admin/customers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, plan_type: "TRIAL", max_users: 2 }),
+        body: JSON.stringify({ name, plan_type: "TRIAL", max_users: maxUsers }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "สร้างไม่สำเร็จ");
+      setCreateOpen(false);
       await load();
     } catch (e: any) {
-      setError(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
+      setCreateErr(e instanceof Error ? e.message : "เกิดข้อผิดพลาด");
     } finally { setSaving(false); }
   };
 
@@ -390,6 +404,52 @@ export default function AdminCustomersPage() {
           </div>
         )}
       </div>
+
+      {createOpen && (
+        <div className="fixed inset-0 z-[200] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={submitCreateCustomer} className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">สร้างลูกค้าใหม่</h2>
+                <p className="text-xs text-slate-400 font-bold">สร้างพร้อม Trial 30 วัน</p>
+              </div>
+              <button type="button" onClick={() => setCreateOpen(false)} className="p-2 hover:bg-slate-100 rounded-xl" aria-label="ปิด"><X size={18} /></button>
+            </div>
+            <div className="p-6 space-y-4">
+              <label className="block">
+                <span className="text-xs font-black text-slate-500 uppercase tracking-wider">ชื่อบริษัท/ลูกค้า *</span>
+                <input
+                  autoFocus
+                  value={createName}
+                  onChange={(e) => setCreateName(e.target.value)}
+                  maxLength={120}
+                  className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  placeholder="เช่น บริษัท ตัวอย่าง จำกัด"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-black text-slate-500 uppercase tracking-wider">จำนวนผู้ใช้สูงสุด *</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={createMaxUsers}
+                  onChange={(e) => setCreateMaxUsers(e.target.value)}
+                  className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <span className="text-xs text-slate-400 font-bold">1–50 คน</span>
+              </label>
+              {createErr && <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold px-4 py-3 rounded-xl">{createErr}</div>}
+            </div>
+            <div className="flex justify-end gap-2 px-6 py-4 border-t border-slate-100">
+              <button type="button" onClick={() => setCreateOpen(false)} className="h-11 px-5 rounded-xl bg-slate-100 text-slate-700 text-sm font-black">ยกเลิก</button>
+              <button type="submit" disabled={saving} className="h-11 px-5 rounded-xl bg-indigo-600 text-white text-sm font-black disabled:opacity-50">
+                {saving ? "กำลังสร้าง..." : "สร้างลูกค้า"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {detailId !== null && (
         <DetailModal

@@ -126,10 +126,11 @@ export default function Sidebar({
       <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white/80 backdrop-blur-xl border-b border-violet-50 flex items-center justify-between px-6 z-40 shadow-sm">
          <div className="flex items-center gap-3">
             <img src="/logo.png" alt="Micro-Business-Suite" className="h-8 w-auto object-contain" />
-            <span className="font-black text-slate-800 tracking-tighter text-sm uppercase">Micro-Business-Suite</span>
+            <span className="font-black text-slate-800 tracking-tighter text-base uppercase">Micro-Business-Suite</span>
          </div>
          <button 
            onClick={() => setIsMobileOpen(true)}
+           aria-label="เปิดเมนู"
            className="p-2 text-violet-600 hover:bg-violet-50 rounded-xl transition-all active:scale-90"
          >
            <Menu size={24} />
@@ -148,11 +149,11 @@ export default function Sidebar({
       {/* Sidebar main body */}
       <aside 
         className={cn(
-          "bg-slate-900 text-slate-300 transition-all duration-500 flex flex-col shadow-2xl z-60 fixed lg:static w-64 bg-[#0F172A] h-screen lg:h-auto lg:self-stretch overflow-hidden",
+          "bg-slate-900 text-slate-300 transition-all duration-500 flex flex-col shadow-2xl z-60 fixed lg:static w-[min(280px,86vw)] bg-[#0F172A] h-screen lg:h-auto lg:self-stretch overflow-hidden",
           // Desktop Widths
-          isCollapsed ? "lg:w-24" : "lg:w-80",
+          isCollapsed ? "lg:w-[72px]" : "lg:w-60",
           // Mobile Widths & Animation
-          isMobileOpen ? "translate-x-0 w-80" : "-translate-x-full lg:translate-x-0"
+          isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
       >
         {/* Brand Logo & Toggle */}
@@ -166,7 +167,7 @@ export default function Sidebar({
             {(!isCollapsed || isMobileOpen) && (
               <div className="flex flex-col">
                  <span className="font-black text-white text-lg tracking-tight leading-none">MBSuite</span>
-                 <span className="text-[9px] font-black text-violet-400 uppercase tracking-[0.4em] mt-1">Autonomous</span>
+                 <span className="text-xs font-black text-violet-400 uppercase tracking-[0.4em] mt-1">Autonomous</span>
               </div>
             )}
           </div>
@@ -174,6 +175,7 @@ export default function Sidebar({
           {/* Close button for Mobile only */}
           <button 
             onClick={() => setIsMobileOpen(false)}
+            aria-label="ปิดเมนู"
             className="lg:hidden p-2 text-slate-500 hover:text-white transition-colors"
           >
             <X size={20} />
@@ -188,10 +190,10 @@ export default function Sidebar({
                    {userName ? userName.charAt(0) : "A"}
                 </div>
                 <div className="flex flex-col truncate">
-                   <span className="text-sm font-black text-white tracking-tight">{userName}</span>
+                   <span className="text-base font-black text-white tracking-tight">{userName}</span>
                    <div className="flex items-center gap-2 mt-1">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-                      <span className="text-[10px] font-black text-emerald-400 uppercase tracking-widest">{userRole}</span>
+                      <span className="text-xs font-black text-emerald-400 uppercase tracking-widest">{userRole}</span>
                    </div>
                 </div>
                 <Zap className="absolute right-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/10 group-hover:text-violet-400 transition-colors" />
@@ -216,7 +218,7 @@ export default function Sidebar({
               <div key={section.id} className="space-y-1">
                 {(!isCollapsed || isMobileOpen) && (
                   <div className="mt-8 mb-3 px-4">
-                    <span className="text-[9px] font-black uppercase tracking-[0.5em] text-slate-500 opacity-40">
+                    <span className="text-xs font-black uppercase tracking-[0.5em] text-slate-500 opacity-40">
                       {section.label}
                     </span>
                   </div>
@@ -249,7 +251,7 @@ export default function Sidebar({
                       ) : (
                         <Icon size={20} className={cn(isActive ? "text-white" : "text-slate-500 group-hover:text-violet-400")} />
                       )}
-                      {(!isCollapsed || isMobileOpen) && <span className="text-sm font-black tracking-tight">{item.label}</span>}
+                      {(!isCollapsed || isMobileOpen) && <span className="text-base font-black tracking-tight">{item.label}</span>}
                       {isActive && <div className="absolute left-0 top-1/4 bottom-1/4 w-1 bg-white rounded-full"></div>}
                       {(isCollapsed && !isMobileOpen) && (
                         <div className="fixed left-24 px-4 py-2 bg-slate-800 text-white text-xs font-black rounded-lg opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity whitespace-nowrap z-[100] shadow-2xl border border-white/5 uppercase tracking-widest">
@@ -274,13 +276,13 @@ export default function Sidebar({
               <div className="relative">
                 {alertCount > 0 ? <AlertOctagon size={20} className="text-rose-400 group-hover:scale-110 transition-transform" /> : <Bell size={20} className="group-hover:scale-110 transition-transform" />}
                 {alertCount > 0 && (
-                  <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 bg-rose-600 text-white text-[9px] font-black rounded-full flex items-center justify-center">
+                  <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 bg-rose-600 text-white text-xs font-black rounded-full flex items-center justify-center">
                     {alertCount > 99 ? "99+" : alertCount}
                   </span>
                 )}
               </div>
               {(!isCollapsed || isMobileOpen) && (
-                <span className="text-[10px] font-black uppercase tracking-widest">
+                <span className="text-xs font-black uppercase tracking-widest">
                   {alertCount > 0 ? `AI Auditor: ${alertCount} จุด` : "AI Auditor: ปกติ"}
                 </span>
               )}
@@ -289,9 +291,10 @@ export default function Sidebar({
 
           <button 
             onClick={() => setIsCollapsed(!isCollapsed)}
+            aria-label={isCollapsed ? "ขยายเมนู" : "ย่อเมนู"}
             className="w-full h-12 hidden lg:flex items-center justify-center gap-3 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white rounded-lg transition-all group"
           >
-            {isCollapsed ? <Menu size={20} /> : <div className="flex items-center gap-3"><ChevronLeft size={20} className="group-hover:-translate-x-1 transition-transform" /> <span className="text-[10px] font-black uppercase tracking-widest">COLLAPSE SYSTEM</span></div>}
+            {isCollapsed ? <Menu size={20} /> : <div className="flex items-center gap-3"><ChevronLeft size={20} className="group-hover:-translate-x-1 transition-transform" /> <span className="text-xs font-black uppercase tracking-widest">COLLAPSE SYSTEM</span></div>}
           </button>
           
           {isLoggedIn && (
@@ -303,7 +306,7 @@ export default function Sidebar({
               className="w-full h-12 flex items-center justify-center gap-3 bg-white/5 hover:bg-rose-600 hover:text-white text-slate-400 rounded-lg transition-all group border border-white/5"
             >
               <LogOut size={20} className="group-hover:scale-110 transition-transform" />
-              {(!isCollapsed || isMobileOpen) && <span className="text-[10px] font-black uppercase tracking-widest">Secure Logout</span>}
+              {(!isCollapsed || isMobileOpen) && <span className="text-xs font-black uppercase tracking-widest">Secure Logout</span>}
             </button>
           )}
         </div>
