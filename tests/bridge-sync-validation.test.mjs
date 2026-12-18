@@ -4,6 +4,7 @@ import {
   ALLOWED_EVENTS,
   validateBridgeSyncPayload,
   validateOrderPaidData,
+  validateRentReceiptData,
   isAllowedEvent,
 } from "../lib/bridge-sync-validation.mjs";
 
@@ -11,7 +12,8 @@ import {
 test("ALLOWED_EVENTS contains only implemented finance events", () => {
   assert.ok(ALLOWED_EVENTS.has("order.paid"));
   assert.ok(ALLOWED_EVENTS.has("payment.received"));
-  assert.equal(ALLOWED_EVENTS.size, 2);
+  assert.ok(ALLOWED_EVENTS.has("rent.receipt"));
+  assert.equal(ALLOWED_EVENTS.size, 3);
   for (const event of ["hotel.booking", "rental.contract", "pharmacy.sale", "retail.sale", "quotation.created"]) {
     assert.equal(isAllowedEvent(event), false);
   }
@@ -124,3 +126,48 @@ test("validateOrderPaidData validates payment_method", () => {
 
 // Note: auth (service token vs session) and idempotency (duplicate key -> existing record)
 // are covered by integration/e2e: scripts/smoke-test-bridge.mjs and tests/integration.
+
+// --- validateRentReceiptData (rent.receipt contract) ---
+test("validateRentReceiptData requires a source receipt id", () => {
+  assert.equal(validateRentReceiptData({ amount: 100 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: "  ", amount: 100 }).ok, false);
+  assert.equal(validateRentReceiptData({ rent_id: 7, amount: 100 }).ok, true);
+  assert.equal(validateRentReceiptData({ id: "r-1", amount: 100 }).ok, true);
+});
+
+test("validateRentReceiptData requires amount > 0", () => {
+  assert.equal(validateRentReceiptData({ receipt_id: 1 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 0 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: -5 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: "abc" }).ok, false);
+});
+
+test("validateRentReceiptData bounds VAT and WHT by amount", () => {
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 100, vat_amount: 101 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 100, wht_amount: 101 }).ok, false);
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 100, vat_amount: 7, wht_amount: 5 }).ok, true);
+});
+
+test("validateRentReceiptData normalizes the payload", () => {
+  const r = validateRentReceiptData({
+    receipt_id: 42,
+    amount: 1070,
+    vat_amount: 70,
+    paid_at: "2026-12-18T10:00:00Z",
+    contract_id: "C-9",
+    tenant_name: "ผู้เช่า",
+    period: "2026-12",
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.normalized.receiptId, "42");
+  assert.equal(r.normalized.amount, 1070);
+  assert.equal(r.normalized.vatAmount, 70);
+  assert.equal(r.normalized.paidDate, "2026-12-18");
+  assert.equal(r.normalized.contractId, "C-9");
+  assert.equal(r.normalized.period, "2026-12");
+  assert.equal(r.normalized.paymentMethod, "cash");
+});
+
+test("validateRentReceiptData rejects an invalid paid_at", () => {
+  assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 100, paid_at: "not-a-date" }).ok, false);
+});

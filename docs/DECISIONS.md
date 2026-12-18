@@ -519,3 +519,16 @@
 - Impacted files/modules: `migrations/add_products_cost_columns.sql`, `scripts/bootstrap-init-db.mjs`, inventory create flow.
 - Rollback plan: `ALTER TABLE products DROP COLUMN supplier_cost, DROP COLUMN markup_rate;` (no other table depends on them yet).
 - Status: applied to production schema; code committed locally (`05000d9`).
+
+### [2026-12-18] rent.receipt domain event (Core side)
+
+- Context: the handoff asked for a domain-apply event besides `order.paid`. The owner chose **rent.receipt** first.
+- Decision (accounting treatment):
+  1. Payload contract: `receipt_id` (or `rent_id`/`id`), `amount` (> 0), optional `vat_amount`, `wht_amount`, `paid_at`, `period`, `contract_id`, `tenant_name`, `payment_method`.
+  2. VAT is **never inferred**. Rent can be VAT-exempt (residential) or 7% (commercial), so net revenue = `amount - vat_amount` and VAT is credited only when sent.
+  3. Apply creates one paid invoice (net + VAT), one invoice line with the rent description, one completed payment for `amount` (WHT recorded on the payment), and journal entries: Dr cash / Cr sales revenue (net), plus Dr cash / Cr VAT payable when VAT > 0.
+  4. Idempotency uses the Bridge key (recommended `rental:rent.receipt:<receiptId>`), tenant-scoped in `bridge_sync_log`; a replayed event returns the stored result without duplicate invoice/payment/journal.
+- Verification: unit tests (`tests/bridge-sync-validation.test.mjs`, 20 pass) and an E2E apply on disposable `core_f04_test`: two identical calls → 1 invoice, 1 payment, 2 journal entries, 1 success log; second call idempotent. `tsc --noEmit` clean; `npm test` 55/55.
+- Impacted files/modules: `lib/bridge-sync-validation.mjs`, `lib/bridge-apply.ts`, `app/api/bridge/sync/route.ts`, `tests/bridge-sync-validation.test.mjs`.
+- Rollback plan: remove the `rent.receipt` branch and allowlist entry; no schema change.
+- Status: Core side implemented and committed locally. The Rental module does not emit `rent.receipt` yet (still generic `order.paid`) and there is no deployed E2E until it does.

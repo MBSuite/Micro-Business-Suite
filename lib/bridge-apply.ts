@@ -13,6 +13,29 @@ export type BridgeApplyResult =
   | { ok: true; idempotent: true; syncId: number; result: unknown }
   | { ok: false; status: number; error: string };
 
+// Contract for the Rental module's rent receipt event lives in
+// lib/bridge-sync-validation.mjs (shared with the Bridge route).
+import { validateRentReceiptData } from "@/lib/bridge-sync-validation.mjs";
+
+async function nextInvoiceNumber(client: { query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }> }, companyId: number): Promise<string> {
+  let prefix = "INV";
+  const { rows: s } = await client.query(
+    `SELECT invoice_prefix FROM company_settings WHERE company_id = $1 LIMIT 1`,
+    [companyId]
+  );
+  if (s.length > 0) prefix = s[0].invoice_prefix || "INV";
+  const { rows: last } = await client.query(
+    `SELECT invoice_number FROM invoices WHERE company_id = $2 AND invoice_number LIKE $1 ORDER BY id DESC LIMIT 1`,
+    [`${prefix}%`, companyId]
+  );
+  let n = 1;
+  if (last.length > 0) {
+    const x = parseInt(String(last[0].invoice_number).replace(prefix, ""), 10);
+    if (!isNaN(x)) n = x + 1;
+  }
+  return `${prefix}${String(n).padStart(3, "0")}`;
+}
+
 export async function applyBridgeSyncEvent(input: {
   event: string;
   idempotencyKey: string;
@@ -77,22 +100,7 @@ export async function applyBridgeSyncEvent(input: {
       const netAmount = subtotal;
 
       // invoice number
-      let prefix = "INV";
-      const { rows: s } = await client.query(
-        `SELECT invoice_prefix FROM company_settings WHERE company_id = $1 LIMIT 1`,
-        [companyId]
-      );
-      if (s.length > 0) prefix = s[0].invoice_prefix || "INV";
-      const { rows: last } = await client.query(
-        `SELECT invoice_number FROM invoices WHERE company_id = $2 AND invoice_number LIKE $1 ORDER BY id DESC LIMIT 1`,
-        [`${prefix}%`, companyId]
-      );
-      let n = 1;
-      if (last.length > 0) {
-        const x = parseInt(String(last[0].invoice_number).replace(prefix, ""), 10);
-        if (!isNaN(x)) n = x + 1;
-      }
-      const invoiceNumber = `${prefix}${String(n).padStart(3, "0")}`;
+      const invoiceNumber = await nextInvoiceNumber(client, companyId);
 
       const { rows: inv } = await client.query(
         `INSERT INTO invoices (invoice_number, contact_id, net_amount, vat_amount, status, due_date, created_at, issue_date, company_id, discount_amount)
@@ -166,6 +174,89 @@ export async function applyBridgeSyncEvent(input: {
         payment_no: paymentNo,
         order_id: orderId,
         table_number: tableNumber,
+      };
+    } else if (event === "rent.receipt") {
+      const parsed = validateRentReceiptData(data);
+      if (!parsed.ok || !parsed.normalized) {
+        throw new Error(parsed.ok ? "rent.receipt payload is invalid" : parsed.error);
+      }
+      const rent = parsed.normalized;
+      const netAmount = rent.amount - rent.vatAmount;
+
+      const invoiceNumber = await nextInvoiceNumber(client, companyId);
+      const description = rent.period
+        ? `ค่าเช่า ${rent.period}${rent.tenantName ? ` — ${rent.tenantName}` : ""}`
+        : `ค่าเช่า${rent.tenantName ? ` — ${rent.tenantName}` : ""}`;
+
+      const { rows: inv } = await client.query(
+        `INSERT INTO invoices (invoice_number, contact_id, net_amount, vat_amount, status, due_date, created_at, issue_date, company_id, discount_amount)
+         VALUES ($1,NULL,$2,$3,'paid',CURRENT_DATE,NOW(),$4,$5,0) RETURNING id`,
+        [invoiceNumber, netAmount, rent.vatAmount, rent.paidDate, companyId]
+      );
+      const invoiceId = inv[0].id;
+
+      await client.query(
+        `INSERT INTO invoice_items (invoice_id, product_id, description, quantity, unit_price, total_price) VALUES ($1,NULL,$2,1,$3,$3)`,
+        [invoiceId, description, netAmount]
+      );
+
+      const paymentNo = `BRG-RENT-${invoiceId}`;
+      await client.query(
+        `INSERT INTO payments (payment_no, payment_date, contact_id, invoice_id, amount, payment_method, status, wht_amount, company_id)
+         VALUES ($1,$2,NULL,$3,$4,$5,'completed',$6,$7)`,
+        [paymentNo, rent.paidDate, invoiceId, rent.amount, rent.paymentMethod, rent.whtAmount, companyId]
+      );
+
+      const revenueRes = await createJournalEntry(
+        {
+          entry_date: rent.paidDate,
+          journal_type: "sales",
+          reference_type: "invoice",
+          reference_id: invoiceId,
+          description,
+          debit_account_id: COA_ACCOUNTS.CASH,
+          credit_account_id: COA_ACCOUNTS.SALES_REVENUE,
+          amount: netAmount,
+          document_number: invoiceNumber,
+          notes: `bridge sync ${idempotencyKey}`,
+        },
+        { query: client.query.bind(client) },
+        companyId
+      );
+      if (!revenueRes.success) throw new Error(revenueRes.error || "Rent revenue journal failed");
+
+      if (rent.vatAmount > 0) {
+        const vatRes = await createJournalEntry(
+          {
+            entry_date: rent.paidDate,
+            journal_type: "sales",
+            reference_type: "invoice",
+            reference_id: invoiceId,
+            description: `ภาษีขายค่าเช่า${rent.period ? ` ${rent.period}` : ""}`,
+            debit_account_id: COA_ACCOUNTS.CASH,
+            credit_account_id: COA_ACCOUNTS.VAT_PAYABLE,
+            amount: rent.vatAmount,
+            vat_rate: 7,
+            vat_amount: rent.vatAmount,
+            document_number: invoiceNumber,
+            notes: `bridge sync ${idempotencyKey}`,
+          },
+          { query: client.query.bind(client) },
+          companyId
+        );
+        if (!vatRes.success) throw new Error(vatRes.error || "Rent VAT journal failed");
+      }
+
+      result = {
+        invoice_id: invoiceId,
+        invoice_number: invoiceNumber,
+        net_amount: netAmount,
+        vat_amount: rent.vatAmount,
+        wht_amount: rent.whtAmount,
+        total: rent.amount,
+        payment_no: paymentNo,
+        receipt_id: rent.receiptId,
+        contract_id: rent.contractId,
       };
     }
 

@@ -8,6 +8,7 @@ import { applyBridgeSyncEvent } from "@/lib/bridge-apply";
 import {
   validateBridgeSyncPayload,
   validateOrderPaidData,
+  validateRentReceiptData,
   ALLOWED_EVENTS,
 } from "@/lib/bridge-sync-validation.mjs";
 import {
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
   if (!v.ok) return bad(v.error as string);
   const { event, idempotencyKey, companyId: bodyCompanyId, data } = v.value!;
 
-  const od = validateOrderPaidData(data);
+  const od = event === "rent.receipt" ? validateRentReceiptData(data) : validateOrderPaidData(data);
   if (!od.ok) return bad(od.error as string);
 
   let companyId: number;
