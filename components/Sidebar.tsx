@@ -151,7 +151,7 @@ export default function Sidebar({
         className={cn(
           "bg-slate-900 text-slate-300 transition-all duration-500 flex flex-col shadow-2xl z-60 fixed lg:static w-[min(280px,86vw)] bg-[#0F172A] h-screen lg:h-auto lg:self-stretch overflow-hidden",
           // Desktop Widths
-          isCollapsed ? "lg:w-[72px]" : "lg:w-60",
+          isCollapsed ? "lg:w-[72px]" : "lg:w-[250px]",
           // Mobile Widths & Animation
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
