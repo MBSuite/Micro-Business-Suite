@@ -167,7 +167,7 @@ export default function Sidebar({
             {(!isCollapsed || isMobileOpen) && (
               <div className="flex flex-col">
                  <span className="font-black text-white text-lg tracking-tight leading-none">MBSuite</span>
-                 <span className="text-xs font-black text-violet-400 uppercase tracking-[0.4em] mt-1">Autonomous</span>
+                 <span className="text-xs font-black text-violet-400 uppercase tracking-[0.2em] mt-1">Autonomous</span>
               </div>
             )}
           </div>
