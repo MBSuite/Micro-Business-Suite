@@ -217,9 +217,9 @@ export async function isSuperAdmin(userId: string | number): Promise<boolean> {
  * Check if user is admin (includes superadmin)
  */
 export async function isAdmin(userId: string | number): Promise<boolean> {
-  if (await isSuperAdmin(userId)) return true;
-  const role = await getUserRole(userId);
-  return role === "admin" || isInGroup(userId, 2); // superadmin or admin group
+  const role = String((await getUserRole(userId)) || "").toLowerCase();
+  if (role === "superadmin" || role === "admin") return true;
+  return isInGroup(userId, 2); // admin group
 }
 
 /**

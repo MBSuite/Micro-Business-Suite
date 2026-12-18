@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { updateCompanySettings } from "@/app/actions";
 import { TH_TAX_PROFILE } from "@/lib/tax";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useToast } from "@/components/ToastProvider";
 
 const menuItems = [
    { id: 'company', icon: Building2, label: "ข้อมูลบริษัท (Profile)" },
@@ -31,6 +32,7 @@ const menuItems = [
 export default function SettingsClient({ initialData }: { initialData: any }) {
    const router = useRouter();
    const searchParams = useSearchParams();
+   const { showToast } = useToast();
    const [activeTab, setActiveTab] = useState(
       searchParams.get("tab") === "google-drive" ? "google-drive" : "company"
    );
@@ -73,10 +75,10 @@ export default function SettingsClient({ initialData }: { initialData: any }) {
       const res = await updateCompanySettings(formData);
       setLoading(false);
       if (res.success) {
-         alert("บันทึกข้อมูลเรียบร้อยแล้ว");
+         showToast("บันทึกข้อมูลเรียบร้อยแล้ว", "success");
          router.refresh();
       } else {
-         alert("เกิดข้อผิดพลาดในการบันทึกข้อมูล");
+         showToast("เกิดข้อผิดพลาดในการบันทึกข้อมูล", "error");
       }
    };
 
@@ -89,7 +91,7 @@ export default function SettingsClient({ initialData }: { initialData: any }) {
          if (!response.ok || !result.success) throw new Error(result.error || "ยกเลิกการเชื่อมต่อไม่สำเร็จ");
          router.refresh();
       } catch (error) {
-         alert(error instanceof Error ? error.message : "ยกเลิกการเชื่อมต่อไม่สำเร็จ");
+         showToast(error instanceof Error ? error.message : "ยกเลิกการเชื่อมต่อไม่สำเร็จ", "error");
       } finally {
          setLoading(false);
       }

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     Database,
     Download,
@@ -18,11 +18,26 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+const LAST_BACKUP_KEY = "mbs:lastBackupAt";
+
 export default function BackupPage() {
     const [loading, setLoading] = useState(false);
     const [complete, setComplete] = useState(false);
     const [syncTask, setSyncTask] = useState<"backup" | "dashboard" | null>(null);
     const [syncMessage, setSyncMessage] = useState<string | null>(null);
+    const [syncMessageType, setSyncMessageType] = useState<"success" | "error">("success");
+    const [lastBackup, setLastBackup] = useState<string | null>(null);
+
+    useEffect(() => {
+        // บันทึกเวลา backup ล่าสุดของเครื่องนี้ (ฝั่ง client เท่านั้น)
+        setLastBackup(window.localStorage.getItem(LAST_BACKUP_KEY));
+    }, []);
+
+    const notify = (message: string, type: "success" | "error" = "success") => {
+        setSyncMessageType(type);
+        setSyncMessage(message);
+        setTimeout(() => setSyncMessage(null), 6000);
+    };
 
     const handleGoogleSync = async (task: "backup" | "dashboard") => {
         setSyncTask(task);
@@ -35,25 +50,25 @@ export default function BackupPage() {
             });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "Sync failed");
-            setSyncMessage(
+            notify(
                 task === "backup"
                     ? "Backup ไป Google Drive สำเร็จแล้วครับพี่!"
                     : "อัปเดต Google Sheets Dashboard สำเร็จแล้วครับพี่!",
             );
         } catch (error) {
-            setSyncMessage(
+            notify(
                 `เกิดข้อผิดพลาด: ${error instanceof Error ? error.message : "Sync failed"}`,
+                "error",
             );
         } finally {
             setSyncTask(null);
-            setTimeout(() => setSyncMessage(null), 6000);
         }
     };
 
     const handleRestore = async (fileInput: HTMLInputElement) => {
         const file = fileInput.files?.[0];
         if (!file) {
-            alert("กรุณาเลือกไฟล์ Backup ก่อน");
+            notify("กรุณาเลือกไฟล์ Backup ก่อน", "error");
             return;
         }
         setLoading(true);
@@ -66,16 +81,16 @@ export default function BackupPage() {
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || "Restore failed");
-            setSyncMessage(
+            notify(
                 "ตรวจสอบไฟล์ Restore สำเร็จ — สามารถนำเข้าข้อมูลได้ (ตรวจสอบความถูกต้องก่อน)",
             );
         } catch (e) {
-            setSyncMessage(
+            notify(
                 `เกิดข้อผิดพลาด: ${e instanceof Error ? e.message : "Restore failed"}`,
+                "error",
             );
         } finally {
             setLoading(false);
-            setTimeout(() => setSyncMessage(null), 6000);
         }
     };
 
@@ -95,9 +110,12 @@ export default function BackupPage() {
             window.URL.revokeObjectURL(url);
 
             setComplete(true);
+            const at = new Date().toISOString();
+            window.localStorage.setItem(LAST_BACKUP_KEY, at);
+            setLastBackup(at);
             setTimeout(() => setComplete(false), 5000);
         } catch {
-            alert("เกิดข้อผิดพลาดในการ Backup ครับพี่!");
+            notify("เกิดข้อผิดพลาดในการ Backup ครับพี่!", "error");
         } finally {
             setLoading(false);
         }
@@ -240,7 +258,7 @@ export default function BackupPage() {
                                 </button>
                             </div>
                             {syncMessage && (
-                                <div className="mt-4 flex items-center gap-2 bg-emerald-50 border border-emerald-100 p-4 rounded-2xl text-emerald-700">
+                                <div className={`mt-4 flex items-center gap-2 border p-4 rounded-2xl ${syncMessageType === "error" ? "bg-rose-50 border-rose-100 text-rose-700" : "bg-emerald-50 border-emerald-100 text-emerald-700"}`}>
                                     <CheckCircle2 size={18} />
                                     <span className="text-sm font-bold">{syncMessage}</span>
                                 </div>
@@ -272,7 +290,10 @@ export default function BackupPage() {
                             <div className="flex items-center gap-3 py-3 border-t border-white/10">
                                 <Clock size={16} className="text-slate-500" />
                                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                                    Last Backup: Never
+                                    Last Backup:{" "}
+                                    {lastBackup
+                                        ? new Date(lastBackup).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })
+                                        : "ยังไม่มี (ในเครื่องนี้)"}
                                 </span>
                             </div>
                         </div>

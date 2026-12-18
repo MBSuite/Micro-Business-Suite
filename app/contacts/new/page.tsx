@@ -1,21 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
-  ArrowLeft, 
   Save, 
   Users, 
   UserPlus,
   Mail, 
   Phone, 
-  MapPin, 
   ChevronRight,
   ShieldCheck,
   Building2,
-  Globe,
-  CreditCard,
   Hash
 } from "lucide-react";
 import { createContact } from "@/app/actions";
@@ -25,7 +21,12 @@ import { useToast } from "@/components/ToastProvider";
 export default function NewContactPage() {
   const router = useRouter();
   const { showToast } = useToast();
+  const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
   const [formData, setFormData] = useState({
     name: "",
     type: "CUSTOMER",
@@ -88,10 +89,10 @@ export default function NewContactPage() {
                </Link>
                <button 
                 type="submit"
-                disabled={loading}
+                disabled={loading || !hydrated}
                 className="h-14 px-10 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-2xl flex items-center gap-3 shadow-xl shadow-indigo-900/20 transition-all text-[10px] uppercase tracking-widest disabled:opacity-50 active:scale-95"
                >
-                  <Save size={18} /> {loading ? "กำลังบันทึก..." : "บันทึกฐานข้อมูล"}
+                  <Save size={18} /> {!hydrated ? "กำลังเตรียมฟอร์ม..." : loading ? "กำลังบันทึก..." : "บันทึกฐานข้อมูล"}
                </button>
             </div>
           </div>

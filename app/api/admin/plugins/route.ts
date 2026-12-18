@@ -12,10 +12,13 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const admin = await isAdmin(session.user.id);
+
+  const [admin, companyId] = await Promise.all([
+    isAdmin(session.user.id),
+    getUserCompanyId(session.user.id),
+  ]);
   if (!admin) return NextResponse.json({ error: "Permission denied" }, { status: 403 });
 
-  const companyId = await getUserCompanyId(session.user.id);
   const overrides = await getCompanyModuleOverrides(companyId);
 
   const getValue = (moduleId: string) => {
@@ -36,10 +39,13 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const admin = await isAdmin(session.user.id);
+
+  const [admin, companyId] = await Promise.all([
+    isAdmin(session.user.id),
+    getUserCompanyId(session.user.id),
+  ]);
   if (!admin) return NextResponse.json({ error: "Permission denied" }, { status: 403 });
 
-  const companyId = await getUserCompanyId(session.user.id);
   const b = await req.json();
   const pack = listPluginPacks().find((p) => p.id === b.packId);
   if (!pack) return NextResponse.json({ error: "Pack not found" }, { status: 404 });
