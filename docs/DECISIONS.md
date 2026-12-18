@@ -510,3 +510,12 @@
 - Impacted files/modules: `migrations/mbs_core_custom_field_defs.sql`, `scripts/bootstrap-init-db.mjs`, `lib/custom-fields.shared.ts`, `lib/custom-fields.ts`, `app/api/custom-fields/**`, `app/custom-forms/**`.
 - Rollback plan: `DROP TABLE custom_field_defs;` and revert the commit (no other table depends on it yet).
 - Status: implemented and committed locally; no push/deploy.
+
+### [2026-12-18] products.supplier_cost / markup_rate missing in production schema
+
+- Context: deployed create-product failed with `column "supplier_cost" of relation "products" does not exist`. `app/actions/products.ts` always inserts both columns, but no migration ever created them (only `tests/integration/schema.sql` had them).
+- Decision: add `migrations/add_products_cost_columns.sql` (`ADD COLUMN IF NOT EXISTS ... NUMERIC DEFAULT 0`), register it in the bootstrap runner, and apply it to production Neon after owner TOTP approval.
+- Verification: applied on disposable `core_f04_test` first, then production (TOTP `OK`); column probe shows `supplier_cost`, `markup_rate` with default 0. Browser re-test on deployed `/inventory/new` created a product successfully and the row was deleted again through the UI.
+- Impacted files/modules: `migrations/add_products_cost_columns.sql`, `scripts/bootstrap-init-db.mjs`, inventory create flow.
+- Rollback plan: `ALTER TABLE products DROP COLUMN supplier_cost, DROP COLUMN markup_rate;` (no other table depends on them yet).
+- Status: applied to production schema; code committed locally (`05000d9`).
