@@ -36,6 +36,7 @@ const FILES = [
   "migrations/add_company_settings_tenant_scope.sql",
   "migrations/add_company_module_settings_table.sql",
   "migrations/mbs_core_custom_field_defs.sql",
+  "migrations/mbs_core_custom_field_values.sql",
   "migrations/add_contacts_contact_type_column.sql",
   "migrations/add_expenses_columns.sql",
   "migrations/add_payments_invoices_columns.sql",

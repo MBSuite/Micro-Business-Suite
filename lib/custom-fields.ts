@@ -103,3 +103,69 @@ export async function deleteCustomField(companyId: number, id: number): Promise<
   );
   return res.rows.length > 0;
 }
+
+export async function ensureCustomFieldValuesSchema(): Promise<boolean> {
+  try {
+    const { rows } = await query(
+      `SELECT 1 FROM information_schema.tables
+       WHERE table_name = 'custom_field_values' LIMIT 1`
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export interface CustomFieldValueRow {
+  field_id: number;
+  field_key: string;
+  label: string;
+  field_type: string;
+  options: string | null;
+  required: boolean;
+  value: string | null;
+}
+
+export async function getCustomFieldValues(
+  companyId: number,
+  entityType: string,
+  entityId: string
+): Promise<CustomFieldValueRow[]> {
+  const res = await query(
+    `SELECT d.id AS field_id, d.field_key, d.label, d.field_type, d.options, d.required, v.value
+     FROM custom_field_defs d
+     LEFT JOIN custom_field_values v
+       ON v.field_id = d.id AND v.entity_type = $2 AND v.entity_id = $3
+     WHERE d.company_id = $1 AND d.module = $4 AND d.is_active = true
+     ORDER BY d.sort_order, d.id`,
+    [companyId, entityType, entityId, entityType]
+  );
+  return res.rows as CustomFieldValueRow[];
+}
+
+/**
+ * Upserts values only for definitions owned by this company.
+ * Returns the number of saved rows.
+ */
+export async function saveCustomFieldValues(
+  companyId: number,
+  entityType: string,
+  entityId: string,
+  values: Array<{ fieldId: number; value: string }>
+): Promise<number> {
+  let saved = 0;
+  for (const entry of values) {
+    if (!Number.isInteger(entry.fieldId)) continue;
+    const res = await query(
+      `INSERT INTO custom_field_values (company_id, field_id, entity_type, entity_id, value)
+       SELECT $1, $2, $3, $4, $5
+       WHERE EXISTS (SELECT 1 FROM custom_field_defs WHERE id = $2 AND company_id = $1)
+       ON CONFLICT (field_id, entity_type, entity_id)
+       DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+       RETURNING id`,
+      [companyId, entry.fieldId, entityType, entityId, String(entry.value).slice(0, 5000)]
+    );
+    saved += res.rows.length;
+  }
+  return saved;
+}

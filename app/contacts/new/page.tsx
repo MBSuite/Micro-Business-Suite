@@ -17,16 +17,34 @@ import {
 import { createContact } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
+import type { CustomFieldDef } from "@/lib/custom-fields.shared";
 
 export default function NewContactPage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [customFields, setCustomFields] = useState<CustomFieldDef[]>([]);
+  const [customValues, setCustomValues] = useState<Record<number, string>>({});
 
   useEffect(() => {
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/custom-fields")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.fields) return;
+        setCustomFields(
+          (json.fields as CustomFieldDef[]).filter((f) => f.module === "contact" && f.is_active)
+        );
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   const [formData, setFormData] = useState({
     name: "",
     type: "CUSTOMER",
@@ -43,6 +61,16 @@ export default function NewContactPage() {
     try {
       const res = await createContact(formData);
       if (res.success) {
+        const values = Object.entries(customValues)
+          .filter(([, value]) => value.trim() !== "")
+          .map(([fieldId, value]) => ({ fieldId: Number(fieldId), value }));
+        if (values.length > 0 && res.id) {
+          await fetch("/api/custom-field-values", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ entityType: "contact", entityId: String(res.id), values }),
+          }).catch(() => {});
+        }
         showToast("ลงทะเบียนรายชื่อใหม่เรียบร้อยแล้ว", "success");
         setTimeout(() => {
           router.push("/contacts");
@@ -194,6 +222,63 @@ export default function NewContactPage() {
                           placeholder="เลขที่อาคาร ถนน แขวง/ตำบล เขต/อำเภอ จังหวัด รหัสไปรษณีย์..."
                          ></textarea>
                       </div>
+
+                      {customFields.length > 0 && (
+                        <div className="space-y-4 pt-4 border-t border-slate-100">
+                          <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                            ฟิลด์เพิ่มเติม (Custom Forms)
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {customFields.map((field) => (
+                              <div key={field.id} className={field.field_type === "textarea" ? "md:col-span-2 space-y-2" : "space-y-2"}>
+                                <label htmlFor={`cf-${field.id}`} className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                                  {field.label} {field.required && <span className="text-rose-500">*</span>}
+                                </label>
+                                {field.field_type === "textarea" ? (
+                                  <textarea
+                                    id={`cf-${field.id}`}
+                                    rows={3}
+                                    required={field.required}
+                                    value={customValues[field.id] || ""}
+                                    onChange={(e) => setCustomValues({ ...customValues, [field.id]: e.target.value })}
+                                    className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl focus:border-indigo-500 focus:bg-white text-sm font-bold text-slate-700 outline-none transition-all resize-none"
+                                  />
+                                ) : field.field_type === "select" ? (
+                                  <select
+                                    id={`cf-${field.id}`}
+                                    required={field.required}
+                                    value={customValues[field.id] || ""}
+                                    onChange={(e) => setCustomValues({ ...customValues, [field.id]: e.target.value })}
+                                    className="w-full h-14 px-5 bg-slate-50 border border-slate-200 rounded-2xl focus:border-indigo-500 focus:bg-white text-sm font-bold text-slate-700 outline-none transition-all"
+                                  >
+                                    <option value="">-- เลือก --</option>
+                                    {(field.options || "").split(/[,\n]/).map((o) => o.trim()).filter(Boolean).map((o) => (
+                                      <option key={o} value={o}>{o}</option>
+                                    ))}
+                                  </select>
+                                ) : field.field_type === "checkbox" ? (
+                                  <input
+                                    id={`cf-${field.id}`}
+                                    type="checkbox"
+                                    checked={customValues[field.id] === "true"}
+                                    onChange={(e) => setCustomValues({ ...customValues, [field.id]: e.target.checked ? "true" : "false" })}
+                                    className="w-4 h-4 rounded border-gray-300 text-indigo-600"
+                                  />
+                                ) : (
+                                  <input
+                                    id={`cf-${field.id}`}
+                                    type={field.field_type === "number" ? "number" : field.field_type === "date" ? "date" : "text"}
+                                    required={field.required}
+                                    value={customValues[field.id] || ""}
+                                    onChange={(e) => setCustomValues({ ...customValues, [field.id]: e.target.value })}
+                                    className="w-full h-14 px-5 bg-slate-50 border border-slate-200 rounded-2xl focus:border-indigo-500 focus:bg-white text-sm font-bold text-slate-700 outline-none transition-all"
+                                  />
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                    </div>
                 </div>
             </div>
