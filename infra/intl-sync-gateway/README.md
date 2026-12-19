@@ -17,6 +17,13 @@ Provide `TLS_CERT_FILE`, `TLS_KEY_FILE`, `CLIENT_CA_FILE`, `CLIENT_CRL_FILE`, `C
 
 Core additionally requires `INTL_SYNC_HUB_ENABLED=true`, `INTL_SYNC_MTLS_GATEWAY_ENABLED=true`, and the same gateway secret, plus the Track B control-plane SQL from `Micro-Business-FNB/infra/intl-poc/003_intl_sync_control_plane_draft.sql`. That draft has only been applied to the disposable local `mbs_test` database for schema validation; it has not been applied to staging or production.
 
+## PKI quickstart (scripts in this directory)
+
+- `./gen-pki.sh` — creates the Branch CA **once** under `~/.config/mbs-pki/intl-sync-ca` (CA private key + passphrase, mode 0600, never in the repo) and writes the gateway material into `./pki` (gitignored): `server.crt`, `server.key`, `client-ca.crt`, `client-ca.crl`.
+- `./issue-branch-cert.sh <branch_id>` — issues a client certificate with `CN=<branch_id>` into `~/.config/mbs-pki/intl-sync-branches/<branch_id>/` and prints the SHA-256 fingerprint to register in `intl_sync_branches.certificate_fingerprint`.
+- `./revoke-branch-cert.sh <branch_id>` — revokes the certificate and regenerates the CRL; restart/reload the gateway afterwards.
+- Custody: keep the CA key offline (move `~/.config/mbs-pki/intl-sync-ca` to offline media/custody when not issuing). Copy only the server material, `client-ca.crt` and `client-ca.crl` to the gateway host. Never commit keys, passphrases or the CA directory.
+
 ## Branch credentials
 
 Register each branch out-of-band in `intl_sync_branches` with:
