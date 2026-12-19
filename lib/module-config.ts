@@ -13,7 +13,12 @@ export async function ensureModuleConfigSchema(): Promise<boolean> {
   }
 }
 
+const OVERRIDES_TTL_MS = 30_000;
+const overridesCache = new Map<number, { at: number; value: Record<string, boolean> }>();
+
 export async function getCompanyModuleOverrides(companyId: number): Promise<Record<string, boolean>> {
+  const cached = overridesCache.get(companyId);
+  if (cached && Date.now() - cached.at < OVERRIDES_TTL_MS) return cached.value;
   const schemaExists = await ensureModuleConfigSchema();
   if (!schemaExists) {
     throw new Error("Schema 'company_module_settings' is missing. Run database bootstrap (scripts/bootstrap-init-db.mjs) before using this feature.");
@@ -27,6 +32,7 @@ export async function getCompanyModuleOverrides(companyId: number): Promise<Reco
   for (const row of result.rows) {
     overrides[String(row.module_id)] = row.is_enabled === true;
   }
+  overridesCache.set(companyId, { at: Date.now(), value: overrides });
   return overrides;
 }
 
@@ -55,5 +61,6 @@ export async function saveCompanyModuleOverrides(
       [companyId, moduleId, !!isEnabled, updatedBy]
     );
   }
+  overridesCache.delete(companyId);
 }
 
