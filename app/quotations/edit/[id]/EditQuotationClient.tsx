@@ -17,6 +17,7 @@ import {
 
 import { updateQuotation, getProducts } from "@/app/actions";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ToastProvider";
 import { calculateVatExclusive, type ResolvedTaxProfile } from "@/lib/tax";
 
 export default function EditQuotationClient({
@@ -27,6 +28,7 @@ export default function EditQuotationClient({
   taxProfile: ResolvedTaxProfile;
 }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [items, setItems] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [status, setStatus] = useState(quotation.status || "draft");
@@ -99,7 +101,7 @@ export default function EditQuotationClient({
   };
 
   const handleSave = async () => {
-    if (items.length === 0) return alert("กรุณาเพิ่มอย่างน้อย 1 รายการ");
+    if (items.length === 0) return showToast("กรุณาเพิ่มอย่างน้อย 1 รายการ", "error");
     
     setIsSaving(true);
     const subtotal = calculateTotal();
@@ -124,11 +126,11 @@ export default function EditQuotationClient({
 
     setIsSaving(false);
     if (res.success) {
-      alert("อัปเดตใบเสนอราคาสำเร็จ!");
+      showToast("อัปเดตใบเสนอราคาสำเร็จ!", "success");
       router.push(`/quotations/${quotation.id}/preview`);
       router.refresh();
     } else {
-      alert("เกิดข้อผิดพลาด: " + res.error);
+      showToast("เกิดข้อผิดพลาด: " + res.error, "error");
     }
   };
 

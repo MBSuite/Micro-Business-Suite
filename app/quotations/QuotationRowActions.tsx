@@ -7,9 +7,11 @@ import { Edit, FileText, Trash2, CheckCircle, Send, XCircle, Loader2 } from "luc
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useRouter } from 'next/navigation';
+import { useToast } from "@/components/ToastProvider";
 
 export default function QuotationRowActions({ id, status }: { id: number, status: string }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
 
   const handleStatusUpdate = async (newStatus: string) => {
@@ -20,7 +22,7 @@ export default function QuotationRowActions({ id, status }: { id: number, status
       if (res.success) {
         router.refresh();
       } else {
-        alert(res.error);
+        showToast(res.error, "error");
       }
     });
   };
@@ -37,7 +39,7 @@ export default function QuotationRowActions({ id, status }: { id: number, status
       if (res.success) {
         router.refresh();
       } else {
-        alert(res.error);
+        showToast(res.error, "error");
       }
     });
   };

@@ -23,6 +23,7 @@ type Contact = {
 
 import { createQuotation, getCompanySettings, getNextQuotationNumber } from "@/app/actions";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ToastProvider";
 import {
   calculateVatExclusive,
   resolveTaxProfile,
@@ -32,6 +33,7 @@ import {
 
 export default function NewQuotationPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const [items, setItems] = useState([{ id: 1, desc: "", qty: 1, price: 0 }]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [products, setProducts] = useState<any[]>([]);
@@ -142,12 +144,12 @@ export default function NewQuotationPage() {
 
   const handleSave = async () => {
     if (!selectedContact) {
-      alert("กรุณาเลือกลูกค้า");
+      showToast("กรุณาเลือกลูกค้า", "error");
       return;
     }
     const validItems = items.filter(i => i.desc.trim() !== "");
     if (validItems.length === 0) {
-      alert("กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการ");
+      showToast("กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการ", "error");
       return;
     }
 
@@ -173,11 +175,11 @@ export default function NewQuotationPage() {
 
     setIsSaving(false);
     if (res.success) {
-      alert("บันทึกใบเสนอราคาสำเร็จ!");
+      showToast("บันทึกใบเสนอราคาสำเร็จ!", "success");
       router.push(`/quotations/${res.id}/preview`);
       router.refresh();
     } else {
-      alert("เกิดข้อผิดพลาด: " + res.error);
+      showToast("เกิดข้อผิดพลาด: " + res.error, "error");
     }
   };
 
