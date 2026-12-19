@@ -45,6 +45,7 @@ const FILES = [
   "migrations/add_company_tenant_scope_quotations_expenses.sql",
   "migrations/add_company_tenant_scope_payment_vouchers.sql",
   "migrations/add_payment_no_column.sql",
+  "migrations/add_payments_contact_id.sql",
   "migrations/add_payment_status_column.sql",
   "migrations/add_payment_wht_amount_column.sql",
   "migrations/add_journal_tenant_scope.sql",
