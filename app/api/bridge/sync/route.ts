@@ -19,6 +19,7 @@ import {
   isLegacyBridgeSharedTokenAllowed,
   resolveBridgeIdentity,
 } from "@/lib/bridge-auth.mjs";
+import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,9 @@ const bad = (msg: string, status = 400) => NextResponse.json({ success: false, e
 
 export async function POST(req: Request) {
   const configuredToken = process.env.MBS_BRIDGE_TOKEN || "";
-  const isService = hasBridgeServiceToken(req, configuredToken);
+  // Per-company key (preferred) or the legacy deployment token/map.
+  const credential = await resolveBridgeCredential(req);
+  const isService = Boolean(credential) || hasBridgeServiceToken(req, configuredToken);
   const session = await auth();
   if (!isService && !session?.user?.id) return bad("Unauthorized", 401);
 
@@ -55,9 +58,15 @@ export async function POST(req: Request) {
 
   let companyId: number;
   if (isService) {
-    const identity = resolveBridgeIdentity(req);
+    const identity = credential ? null : resolveBridgeIdentity(req);
     if (identity?.ok === false) return bad(identity.error || "Invalid bridge token mapping", 500);
-    if (identity?.ok) {
+    if (credential) {
+      // Per-company key: the key itself decides the tenant.
+      if (bodyCompanyId && Number(bodyCompanyId) !== credential.companyId) {
+        return bad("company_id does not match bridge key", 403);
+      }
+      companyId = credential.companyId;
+    } else if (identity?.ok) {
       // Tenant-bound token: do NOT trust company_id from payload.
       if (bodyCompanyId && Number(bodyCompanyId) !== identity.companyId) {
         return bad("company_id does not match bridge token mapping", 403);

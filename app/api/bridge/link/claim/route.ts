@@ -3,6 +3,7 @@
 // Requires the shared Bridge service token, never a browser session.
 import { NextResponse } from "next/server";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
+import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { normalizeLinkCode, sha256Hex } from "@/lib/module-link-validation.mjs";
 import { assertModule, assertShopCode, claimLinkCode, ModuleLinkError } from "@/lib/module-links";
 
@@ -14,7 +15,9 @@ function fail(code: string, message: string, status = 400) {
 
 export async function POST(req: Request) {
   const configuredToken = process.env.MBS_BRIDGE_TOKEN || "";
-  if (!hasBridgeServiceToken(req, configuredToken)) {
+  // A per-company key identifies the tenant; the legacy shared token does not.
+  const credential = await resolveBridgeCredential(req);
+  if (!credential && !hasBridgeServiceToken(req, configuredToken)) {
     return fail("UNAUTHORIZED", "Unauthorized", 401);
   }
 
@@ -64,6 +67,7 @@ export async function POST(req: Request) {
       shopCode,
       shopName,
       ownerEmail,
+      expectedCompanyId: credential?.companyId,
     });
     return NextResponse.json({
       success: true,

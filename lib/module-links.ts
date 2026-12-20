@@ -99,8 +99,11 @@ export async function claimLinkCode(params: {
   shopCode: string;
   shopName: string;
   ownerEmail?: string | null;
+  /** When the caller authenticates with a per-company key, the code must
+   * belong to that company. */
+  expectedCompanyId?: number;
 }): Promise<ClaimedLink> {
-  const { codeHash, module, shopCode, shopName, ownerEmail } = params;
+  const { codeHash, module, shopCode, shopName, ownerEmail, expectedCompanyId } = params;
   const pool = (await import("@/lib/db")).default;
   const client = await pool.connect();
 
@@ -117,6 +120,13 @@ export async function claimLinkCode(params: {
     const codeRow = codeRows[0];
     if (!codeRow) {
       throw new ModuleLinkError("LINK_CODE_INVALID", "link code ไม่ถูกต้องหรือไม่พบ", 400);
+    }
+    if (expectedCompanyId && Number(codeRow.core_company_id) !== Number(expectedCompanyId)) {
+      throw new ModuleLinkError(
+        "COMPANY_MISMATCH",
+        "คีย์นี้ไม่ได้เป็นของบริษัทเจ้าของรหัสลิงก์",
+        403
+      );
     }
     if (codeRow.used_at) {
       throw new ModuleLinkError("LINK_CODE_USED", "link code นี้ถูกใช้ไปแล้ว", 409);

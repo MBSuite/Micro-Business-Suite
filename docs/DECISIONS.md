@@ -545,3 +545,11 @@
 - Impacted files/modules: `app/api/bridge/sync/route.ts`, `tests/bridge-sync-validation.test.mjs`, Service producer (`lib/bridge-sync.ts`, `lib/bridge-sync-payload.mjs`, `app/api/service-contracts/[id]/pay/route.ts`, `/staff/contracts`).
 - Rollback plan: remove the `service.contract.paid` branch and allowlist entry; no schema change in either module.
 - Status: Core side implemented and verified locally. Not deployed (no push/deploy in this session).
+
+### [2026-12-20] Bridge keys per company (owner decision)
+
+- Context: one deployment-wide `MBS_BRIDGE_TOKEN`/`MAP` means every connected business shares a secret; rotating it stops all tenants and adding a customer needs a developer to edit Vercel env.
+- Decision: keys belong to one company. Core admin issues a key (`bridge_credentials`, sha256 at rest) and the merchant pastes it into their module UI, which stores it encrypted per shop. Revoking one company never affects another. Env token/map stay as legacy during migration.
+- Impacted files/modules: `migrations/add_bridge_credentials.sql`, `lib/bridge-credentials.ts`, `app/api/bridge/credentials/*`, `app/admin/bridge-link-management`, Bridge auth in `app/api/bridge/*`; Service producer side.
+- Rollback plan: drop the `bridge_credentials` table and env auth keeps working unchanged.
+- Status: in progress (Core + Service first).

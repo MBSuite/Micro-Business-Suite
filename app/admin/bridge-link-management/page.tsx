@@ -3,6 +3,14 @@
 import { useEffect, useState } from "react";
 import { Link2, Trash2, Plus, Copy } from "lucide-react";
 
+type BridgeKey = {
+  id: number;
+  company_id: number;
+  label: string | null;
+  created_at: string;
+  revoked_at: string | null;
+};
+
 type LinkedShop = {
   module: string;
   shop_code: string;
@@ -25,6 +33,10 @@ export default function BridgeLinkManagementPage() {
   const [newCode, setNewCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [selectedModule, setSelectedModule] = useState("retail");
   const [copied, setCopied] = useState(false);
+  const [bridgeKeys, setBridgeKeys] = useState<BridgeKey[]>([]);
+  const [newKey, setNewKey] = useState<string | null>(null);
+  const [issuingKey, setIssuingKey] = useState(false);
+  const [keyLabel, setKeyLabel] = useState("");
 
   const loadData = async () => {
     setLoading(true);
@@ -34,6 +46,11 @@ export default function BridgeLinkManagementPage() {
       if (!linkedRes.ok) throw new Error("โหลดข้อมูลไม่สำเร็จ");
       const linkedData = await linkedRes.json();
       setLinkedShops(linkedData.links || []);
+      const keyRes = await fetch("/api/bridge/credentials");
+      if (keyRes.ok) {
+        const keyData = await keyRes.json();
+        setBridgeKeys(keyData.credentials || []);
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "เกิดข้อผิดพลาด";
       setError(message);
@@ -93,6 +110,41 @@ export default function BridgeLinkManagementPage() {
     await navigator.clipboard.writeText(newCode.code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const onIssueKey = async () => {
+    setIssuingKey(true);
+    setError("");
+    setNewKey(null);
+    try {
+      const res = await fetch("/api/bridge/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: keyLabel.trim() || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "สร้างคีย์ไม่สำเร็จ");
+      setNewKey(data.key);
+      setKeyLabel("");
+      await loadData();
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setIssuingKey(false);
+    }
+  };
+
+  const onRevokeKey = async (id: number) => {
+    if (!confirm("ยืนยันการยกเลิกคีย์นี้? ร้านที่ใช้คีย์นี้จะส่งข้อมูลไป Core ไม่ได้")) return;
+    setError("");
+    try {
+      const res = await fetch(`/api/bridge/credentials/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "ยกเลิกคีย์ไม่สำเร็จ");
+      await loadData();
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : "เกิดข้อผิดพลาด");
+    }
   };
 
   const onRevokeLink = async (module: string, shopCode: string) => {
@@ -290,6 +342,85 @@ export default function BridgeLinkManagementPage() {
                             >
                               <Trash2 size={14} /> ยกเลิก
                             </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-100 p-6 md:p-8 shadow-sm">
+              <h2 className="text-sm font-black uppercase tracking-widest text-slate-500 mb-2">
+                คีย์เชื่อมต่อต่อบริษัท (Bridge keys)
+              </h2>
+              <p className="text-slate-500 text-sm mb-4">
+                ออกคีย์ให้บริษัทเดียว ร้านกรอกคีย์นี้ในหน้า UI ของโปรแกรมตัวเอง
+                คีย์จะแสดงเพียงครั้งเดียว และยกเลิกได้เฉพาะบริษัทของคีย์นั้น
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 mb-4">
+                <input
+                  value={keyLabel}
+                  onChange={(e) => setKeyLabel(e.target.value)}
+                  placeholder="ชื่อเรียกคีย์ (ไม่บังคับ)"
+                  disabled={issuingKey}
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm disabled:opacity-50"
+                />
+                <button
+                  onClick={onIssueKey}
+                  disabled={issuingKey}
+                  className="h-10 px-4 rounded-lg bg-indigo-600 text-white text-sm font-bold disabled:opacity-50 hover:bg-indigo-700"
+                >
+                  {issuingKey ? "กำลังสร้าง..." : "ออกคีย์ใหม่"}
+                </button>
+              </div>
+              {newKey && (
+                <div className="mb-4 rounded-lg border border-green-200 bg-green-50 p-4">
+                  <p className="text-sm font-bold text-green-900 mb-2">คีย์ใหม่ (แสดงครั้งเดียว)</p>
+                  <div className="font-mono text-sm break-all bg-white border border-green-200 rounded p-3">{newKey}</div>
+                  <button
+                    onClick={() => { navigator.clipboard.writeText(newKey); }}
+                    className="mt-2 text-xs font-bold text-green-800 hover:underline"
+                  >
+                    คัดลอกคีย์
+                  </button>
+                </div>
+              )}
+              {bridgeKeys.length === 0 ? (
+                <p className="text-slate-500 text-sm">ยังไม่มีคีย์ของบริษัทนี้</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200">
+                        <th className="text-left font-bold text-slate-600 py-2 px-3">ชื่อ</th>
+                        <th className="text-left font-bold text-slate-600 py-2 px-3">สร้างเมื่อ</th>
+                        <th className="text-left font-bold text-slate-600 py-2 px-3">สถานะ</th>
+                        <th className="text-left font-bold text-slate-600 py-2 px-3">การกระทำ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bridgeKeys.map((key) => (
+                        <tr key={key.id} className="border-b border-slate-100">
+                          <td className="py-2 px-3 text-slate-700">{key.label || "-"}</td>
+                          <td className="py-2 px-3 text-slate-500 text-xs whitespace-nowrap">
+                            {new Date(key.created_at).toLocaleDateString("th-TH", { year: "2-digit", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className={`text-xs font-bold px-2 py-1 rounded ${key.revoked_at ? "bg-slate-100 text-slate-700" : "bg-green-100 text-green-700"}`}>
+                              {key.revoked_at ? "ยกเลิกแล้ว" : "ใช้งาน"}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3">
+                            {!key.revoked_at && (
+                              <button
+                                onClick={() => onRevokeKey(key.id)}
+                                className="text-rose-600 hover:text-rose-700 font-bold text-sm"
+                              >
+                                ยกเลิก
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}

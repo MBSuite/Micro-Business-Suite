@@ -4,6 +4,7 @@
 // allowed to enumerate links across tenants.
 import { NextResponse } from "next/server";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
+import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { toIso } from "@/lib/module-link-validation.mjs";
 import {
   assertModule,
@@ -21,7 +22,8 @@ function fail(code: string, message: string, status = 400) {
 
 export async function GET(req: Request) {
   const configuredToken = process.env.MBS_BRIDGE_TOKEN || "";
-  if (!hasBridgeServiceToken(req, configuredToken)) {
+  const credential = await resolveBridgeCredential(req);
+  if (!credential && !hasBridgeServiceToken(req, configuredToken)) {
     return fail("UNAUTHORIZED", "Unauthorized", 401);
   }
 
@@ -38,6 +40,10 @@ export async function GET(req: Request) {
 
   try {
     const row = await findLatestLink(moduleName, shopCode);
+    // A per-company key may only see its own company's links.
+    if (credential && row && Number(row.core_company_id) !== credential.companyId) {
+      return fail("FORBIDDEN", "คีย์นี้ไม่ได้เป็นของบริษัทที่ผูกกับร้านนี้", 403);
+    }
     const linked = Boolean(row && row.status === "active");
     if (linked) {
       const companyName = await getCompanyName(Number(row!.core_company_id));

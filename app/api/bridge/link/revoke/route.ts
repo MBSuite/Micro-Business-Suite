@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { auth, getUserCompanyId } from "@/lib/auth";
 import { isAdmin, isSuperAdmin } from "@/lib/permissions";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
+import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { revokeLink, assertModule, assertShopCode, ModuleLinkError } from "@/lib/module-links";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,10 @@ function fail(code: string, message: string, status = 400) {
 
 export async function POST(req: Request) {
   const configuredToken = process.env.MBS_BRIDGE_TOKEN || "";
-  const isService = hasBridgeServiceToken(req, configuredToken);
+  const credential = await resolveBridgeCredential(req);
+  const isService = Boolean(credential) || hasBridgeServiceToken(req, configuredToken);
+  // A per-company key can only revoke links of its own company.
+  const serviceCompanyId = credential?.companyId ?? null;
 
   // Core-side caller (admin UI). Company scope is enforced below.
   let sessionCompanyId: number | null = null;
@@ -57,7 +61,7 @@ export async function POST(req: Request) {
       module: moduleName,
       shopCode,
       reason,
-      coreCompanyId: superAdmin ? null : sessionCompanyId,
+      coreCompanyId: superAdmin ? null : serviceCompanyId ?? sessionCompanyId,
     });
     return NextResponse.json({
       success: true,
