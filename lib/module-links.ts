@@ -170,19 +170,9 @@ export async function claimLinkCode(params: {
       );
     }
 
-    const { rows: companyLinks } = await client.query(
-      `SELECT shop_code FROM module_links
-       WHERE module = $1 AND core_company_id = $2 AND status = 'active'
-       LIMIT 1`,
-      [module, coreCompanyId]
-    );
-    if (companyLinks[0]) {
-      throw new ModuleLinkError(
-        "LINK_ALREADY_ACTIVE",
-        `บริษัทนี้เชื่อมกับร้าน ${companyLinks[0].shop_code} ในโมดูลนี้อยู่แล้ว`,
-        409
-      );
-    }
+    // Owner decision 2026-12-20: one company may have unlimited branches
+    // (each branch is billed separately), so no company-level uniqueness here.
+    // uq_module_links_active_shop still prevents duplicate links per shop.
 
     const { rows: inserted } = await client.query(
       `INSERT INTO module_links
