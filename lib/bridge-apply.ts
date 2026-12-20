@@ -15,7 +15,7 @@ export type BridgeApplyResult =
 
 // Contract for the Rental module's rent receipt event lives in
 // lib/bridge-sync-validation.mjs (shared with the Bridge route).
-import { validateRentReceiptData } from "@/lib/bridge-sync-validation.mjs";
+import { validateRentReceiptData, validateHotelBookingCheckoutData } from "@/lib/bridge-sync-validation.mjs";
 
 async function nextInvoiceNumber(client: { query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }> }, companyId: number): Promise<string> {
   let prefix = "INV";
@@ -257,6 +257,86 @@ export async function applyBridgeSyncEvent(input: {
         payment_no: paymentNo,
         receipt_id: rent.receiptId,
         contract_id: rent.contractId,
+      };
+    } else if (event === "hotel.booking.checked_out") {
+      const parsed = validateHotelBookingCheckoutData(data);
+      if (!parsed.ok || !parsed.normalized) {
+        throw new Error(parsed.ok ? "hotel.booking.checked_out payload is invalid" : parsed.error);
+      }
+      const stay = parsed.normalized;
+      const netAmount = stay.amount - stay.vatAmount;
+
+      const invoiceNumber = await nextInvoiceNumber(client, companyId);
+      const description = `ค่าห้อง${stay.roomNumber ? ` ${stay.roomNumber}` : ""}${stay.guestName ? ` — ${stay.guestName}` : ""}${stay.checkOut ? ` (เช็กเอาต์ ${stay.checkOut})` : ""}`;
+
+      const { rows: inv } = await client.query(
+        `INSERT INTO invoices (invoice_number, contact_id, net_amount, vat_amount, status, due_date, created_at, issue_date, company_id, discount_amount)
+         VALUES ($1,NULL,$2,$3,'paid',CURRENT_DATE,NOW(),$4,$5,0) RETURNING id`,
+        [invoiceNumber, netAmount, stay.vatAmount, stay.paidDate, companyId]
+      );
+      const invoiceId = inv[0].id;
+
+      await client.query(
+        `INSERT INTO invoice_items (invoice_id, product_id, description, quantity, unit_price, total_price) VALUES ($1,NULL,$2,1,$3,$3)`,
+        [invoiceId, description, netAmount]
+      );
+
+      const paymentNo = `BRG-HOTEL-${invoiceId}`;
+      await client.query(
+        `INSERT INTO payments (payment_no, payment_date, contact_id, invoice_id, amount, payment_method, status, wht_amount, company_id)
+         VALUES ($1,$2,NULL,$3,$4,$5,'completed',0,$6)`,
+        [paymentNo, stay.paidDate, invoiceId, stay.amount, stay.paymentMethod, companyId]
+      );
+
+      const revenueRes = await createJournalEntry(
+        {
+          entry_date: stay.paidDate,
+          journal_type: "sales",
+          reference_type: "invoice",
+          reference_id: invoiceId,
+          description,
+          debit_account_id: COA_ACCOUNTS.CASH,
+          credit_account_id: COA_ACCOUNTS.SALES_REVENUE,
+          amount: netAmount,
+          document_number: invoiceNumber,
+          notes: `bridge sync ${idempotencyKey}`,
+        },
+        { query: client.query.bind(client) },
+        companyId
+      );
+      if (!revenueRes.success) throw new Error(revenueRes.error || "Hotel revenue journal failed");
+
+      if (stay.vatAmount > 0) {
+        const vatRes = await createJournalEntry(
+          {
+            entry_date: stay.paidDate,
+            journal_type: "sales",
+            reference_type: "invoice",
+            reference_id: invoiceId,
+            description: `ภาษีขายค่าห้อง${stay.roomNumber ? ` ${stay.roomNumber}` : ""}`,
+            debit_account_id: COA_ACCOUNTS.CASH,
+            credit_account_id: COA_ACCOUNTS.VAT_PAYABLE,
+            amount: stay.vatAmount,
+            vat_rate: 7,
+            vat_amount: stay.vatAmount,
+            document_number: invoiceNumber,
+            notes: `bridge sync ${idempotencyKey}`,
+          },
+          { query: client.query.bind(client) },
+          companyId
+        );
+        if (!vatRes.success) throw new Error(vatRes.error || "Hotel VAT journal failed");
+      }
+
+      result = {
+        invoice_id: invoiceId,
+        invoice_number: invoiceNumber,
+        net_amount: netAmount,
+        vat_amount: stay.vatAmount,
+        total: stay.amount,
+        payment_no: paymentNo,
+        booking_id: stay.bookingId,
+        room_number: stay.roomNumber,
       };
     }
 
