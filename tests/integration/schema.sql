@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS users (
     totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     totp_verified_at TIMESTAMP WITH TIME ZONE,
     password_changed_at TIMESTAMP WITH TIME ZONE,
+    terms_accepted_at TIMESTAMP WITH TIME ZONE,
+    terms_version TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 

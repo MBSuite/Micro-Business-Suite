@@ -20,9 +20,9 @@ function responseHeaders(origin: string) {
   };
 }
 
-function errorResponse(message: string, status: number, origin?: string) {
+function errorResponse(message: string, status: number, origin?: string, code?: string) {
   return NextResponse.json(
-    { error: message },
+    code ? { error: message, code } : { error: message },
     {
       status,
       headers: origin ? responseHeaders(origin) : { "Cache-Control": "no-store", Vary: "Origin" },
@@ -105,6 +105,16 @@ export async function POST(request: Request) {
   const confirmPassword = input.confirmPassword as string;
   const companyName = input.companyName as string;
 
+  // Consent must be given explicitly; a missing checkbox is a client-only signal.
+  if (input.acceptTerms !== true) {
+    return errorResponse(
+      "ต้องยอมรับข้อกำหนดการให้บริการและนโยบายความเป็นส่วนตัวก่อนสมัคร",
+      400,
+      resolvedOrigin.origin,
+      "TERMS_REQUIRED"
+    );
+  }
+
   const businessType = resolvedOrigin.businessType ?? input.businessType;
   if (!isRegistrationBusinessType(businessType)) {
     return errorResponse("กรุณาเลือกประเภทธุรกิจที่ถูกต้อง", 400, resolvedOrigin.origin);
@@ -117,6 +127,7 @@ export async function POST(request: Request) {
   formData.set("confirmPassword", confirmPassword);
   formData.set("companyName", companyName);
   formData.set("businessType", businessType);
+  formData.set("acceptTerms", "true");
 
   try {
     const result = await registerUser(formData);

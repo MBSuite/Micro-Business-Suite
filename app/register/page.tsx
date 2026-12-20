@@ -188,7 +188,7 @@ export default function RegisterPage() {
               </div>
 
               <label className="mt-4 flex items-start gap-2 text-xs text-gray-600">
-                <input name="acceptTerms" type="checkbox" required className="mt-0.5 h-4 w-4 rounded border-gray-300" />
+                <input name="acceptTerms" type="checkbox" value="true" required className="mt-0.5 h-4 w-4 rounded border-gray-300" />
                 <span>
                   ข้าพเจ้ายอมรับ{" "}
                   <a href="/terms" target="_blank" className="font-bold text-blue-700 underline">ข้อกำหนดการให้บริการ</a>{" "}

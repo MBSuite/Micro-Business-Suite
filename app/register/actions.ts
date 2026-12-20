@@ -7,6 +7,7 @@ import {
   getRegistrationPluginPack,
   isRegistrationBusinessType,
 } from "@/lib/registration-business-types.mjs";
+import { LEGAL_VERSION } from "@/lib/legal-content";
 
 export async function registerUser(formData: FormData) {
   const name = formData.get("name") as string;
@@ -28,6 +29,17 @@ export async function registerUser(formData: FormData) {
 
   if (!name || !normalizedEmail || !password) {
     return { error: "กรุณากรอกข้อมูลให้ครบทุกช่อง" };
+  }
+
+  // Consent is enforced on the server, not only by the browser checkbox.
+  const acceptTermsRaw = formData.get("acceptTerms");
+  const acceptedTerms =
+    acceptTermsRaw === "true" || acceptTermsRaw === "on" || acceptTermsRaw === "1";
+  if (!acceptedTerms) {
+    return {
+      error: "ต้องยอมรับข้อกำหนดการให้บริการและนโยบายความเป็นส่วนตัวก่อนสมัคร",
+      code: "TERMS_REQUIRED",
+    };
   }
 
   if (password !== confirmPassword) {
@@ -80,8 +92,8 @@ export async function registerUser(formData: FormData) {
     // สถานะ Active เพื่อให้ลูกค้าเข้าใช้งาน Trial ได้ทันทีแบบ self-service
     // ผู้สมัครที่สร้างบริษัทใหม่คือเจ้าของบริษัท (admin คนแรกของบริษัทนั้น)
     await client.query(
-      "INSERT INTO users (name, email, password, role, status, company_id) VALUES ($1, $2, $3, $4, $5, $6)",
-      [name, normalizedEmail, hashedPassword, "admin", "Active", companyId]
+      "INSERT INTO users (name, email, password, role, status, company_id, terms_accepted_at, terms_version) VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7)",
+      [name, normalizedEmail, hashedPassword, "admin", "Active", companyId, LEGAL_VERSION]
     );
 
     await client.query("COMMIT");

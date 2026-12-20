@@ -7,6 +7,10 @@ export type LegalSection = { heading: string; body: string[] };
 
 export const LEGAL_UPDATED_AT = "21 ธันวาคม 2569";
 
+// Machine-readable version recorded with registration consent (terms_accepted_at,
+// terms_version on users) so we can audit which legal text a user accepted.
+export const LEGAL_VERSION = "2026-12-21";
+
 export const COMPANY_INFO = {
   name: "[ชื่อนิติบุคคล]",
   taxId: "[เลขทะเบียน/เลขผู้เสียภาษี]",

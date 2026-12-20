@@ -31,6 +31,7 @@ const FILES = [
   "migrations/add_users_company_id_column.sql",
   "migrations/add_users_company_id_backfill.sql",
   "migrations/add_user_two_factor.sql",
+  "migrations/add_users_terms_consent.sql",
   "migrations/add_password_reset_single_use.sql",
   "migrations/add_company_settings_table.sql",
   "migrations/add_company_settings_tenant_scope.sql",

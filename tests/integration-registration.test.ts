@@ -58,6 +58,7 @@ test("Rental and Hotel signup can log in and render their company dashboard", as
       formData.set("confirmPassword", "test-password-only");
       formData.set("companyName", name);
       formData.set("businessType", businessType);
+      formData.set("acceptTerms", "true");
 
       try {
         const result = await registerUser(formData);
