@@ -44,7 +44,7 @@ if (typeof setInterval !== "undefined") {
   }, 60_000).unref?.();
 }
 
-const PUBLIC_PATHS = ["/", "/login", "/register", "/api/login", "/api/logout"];
+const PUBLIC_PATHS = ["/", "/login", "/register", "/api/login", "/api/logout", "/terms", "/privacy", "/legal", "/help"];
 const PUBLIC_PREFIXES = ["/api/auth"];
 
 // Bridge sync is passed through so its route handler can validate either a
