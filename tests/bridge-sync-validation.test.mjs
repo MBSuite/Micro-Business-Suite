@@ -5,6 +5,7 @@ import {
   validateBridgeSyncPayload,
   validateOrderPaidData,
   validateRentReceiptData,
+  validateServiceContractPaidData,
   isAllowedEvent,
 } from "../lib/bridge-sync-validation.mjs";
 
@@ -13,8 +14,11 @@ test("ALLOWED_EVENTS contains only implemented finance events", () => {
   assert.ok(ALLOWED_EVENTS.has("order.paid"));
   assert.ok(ALLOWED_EVENTS.has("payment.received"));
   assert.ok(ALLOWED_EVENTS.has("rent.receipt"));
-  assert.equal(ALLOWED_EVENTS.size, 3);
-  for (const event of ["hotel.booking", "rental.contract", "pharmacy.sale", "retail.sale", "quotation.created"]) {
+  assert.ok(ALLOWED_EVENTS.has("hotel.booking.checked_out"));
+  assert.ok(ALLOWED_EVENTS.has("pharmacy.sale.paid"));
+  assert.ok(ALLOWED_EVENTS.has("service.contract.paid"));
+  assert.equal(ALLOWED_EVENTS.size, 6);
+  for (const event of ["hotel.booking", "rental.contract", "pharmacy.sale", "service.contract", "retail.sale", "quotation.created"]) {
     assert.equal(isAllowedEvent(event), false);
   }
 });
@@ -170,4 +174,51 @@ test("validateRentReceiptData normalizes the payload", () => {
 
 test("validateRentReceiptData rejects an invalid paid_at", () => {
   assert.equal(validateRentReceiptData({ receipt_id: 1, amount: 100, paid_at: "not-a-date" }).ok, false);
+});
+
+// --- validateServiceContractPaidData (service.contract.paid contract) ---
+test("service.contract.paid requires a source contract id", () => {
+  assert.equal(validateServiceContractPaidData({ amount: 100 }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "  ", amount: 100 }).ok, false);
+  assert.equal(validateServiceContractPaidData({ id: "c-1", amount: 100 }).ok, true);
+});
+
+test("service.contract.paid requires amount > 0 and bounds VAT by amount", () => {
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1" }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: 0 }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: -5 }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: "abc" }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: 100, vat_amount: 101 }).ok, false);
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: 100, vat_amount: 7 }).ok, true);
+});
+
+test("service.contract.paid normalizes the payload for invoice/journal apply", () => {
+  const r = validateServiceContractPaidData({
+    contract_id: "c-42",
+    amount: 1070,
+    vat_amount: 70,
+    paid_at: "2026-12-20T10:00:00Z",
+    payment_method: "qr",
+    customer_name: "ลูกค้าสัญญา",
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.normalized.contractId, "c-42");
+  assert.equal(r.normalized.amount, 1070);
+  assert.equal(r.normalized.vatAmount, 70);
+  assert.equal(r.normalized.paidDate, "2026-12-20");
+  assert.equal(r.normalized.paymentMethod, "qr");
+  assert.equal(r.normalized.customerName, "ลูกค้าสัญญา");
+  assert.equal(validateServiceContractPaidData({ contract_id: "c-1", amount: 100 }).normalized.paymentMethod, "cash");
+  assert.equal(
+    validateServiceContractPaidData({ contract_id: "c-1", amount: 100, customer_name: "x".repeat(300) })
+      .normalized.customerName.length,
+    200
+  );
+});
+
+test("service.contract.paid rejects an invalid paid_at", () => {
+  assert.equal(
+    validateServiceContractPaidData({ contract_id: "c-1", amount: 100, paid_at: "not-a-date" }).ok,
+    false
+  );
 });

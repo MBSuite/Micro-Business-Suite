@@ -50,8 +50,7 @@ export async function POST(req: Request) {
           ? validatePharmacySalePaidData(data)
           : event === "service.contract.paid"
             ? validateServiceContractPaidData(data)
-            : validateOrderPaidData(data)
-        : validateOrderPaidData(data);
+            : validateOrderPaidData(data);
   if (!od.ok) return bad(od.error as string);
 
   let companyId: number;

@@ -532,3 +532,16 @@
 - Impacted files/modules: `lib/bridge-sync-validation.mjs`, `lib/bridge-apply.ts`, `app/api/bridge/sync/route.ts`, `tests/bridge-sync-validation.test.mjs`.
 - Rollback plan: remove the `rent.receipt` branch and allowlist entry; no schema change.
 - Status: Core side implemented and committed locally. The Rental module does not emit `rent.receipt` yet (still generic `order.paid`) and there is no deployed E2E until it does.
+
+### [2026-12-20] service.contract.paid domain event (Core side, E2E verified)
+
+- Context: the Service module settled contracts locally but had no Bridge producer; Core already had a `service.contract.paid` allowlist entry, validator and apply branch (commit `ab10608`) with no end-to-end proof.
+- Decision (accounting treatment):
+  1. Payload contract: `contract_id` (or `id`), `amount` (> 0), optional `vat_amount` (≤ amount), `paid_at`, `payment_method` (default `cash`), `customer_name` (max 200). Normalized to `contractId`, `amount`, `vatAmount`, `paidDate` (YYYY-MM-DD), `paymentMethod`.
+  2. Apply creates one paid invoice (net + VAT), one invoice line for the service fee, one completed payment `BRG-SVC-<invoiceId>`, and journal entries: Dr cash / Cr sales revenue (net), plus Dr cash / Cr VAT payable only when VAT > 0. VAT is never inferred.
+  3. Idempotency uses the Bridge key `service:service.contract.paid:<contractId>`, tenant-scoped in `bridge_sync_log`; a replayed event returns the stored result without duplicate invoice/payment/journal.
+- Verification: `node --test tests/bridge-sync-validation.test.mjs` 24/24 pass (allowlist size corrected 3 -> 6, includes service.contract.paid). E2E on the local Core dev server against disposable `mbs-integration-pg` (`mbs_test`): Service `POST /api/service-contracts/[id]/pay` -> outbox `success` (attempts 1) -> `bridge_sync_log` success `INV001` ฿12,000 -> invoice paid, payment `BRG-SVC-1` (qr), 1 journal entry ฿12,000 (1111 cash -> 4110 revenue). Same idempotency key re-posted -> `idempotent: true`, counts unchanged (1/1/1/1). Invalid payload (`amount: 0`) -> 400 `service.contract.paid requires amount > 0`.
+- Defect fixed on the way: `app/api/bridge/sync/route.ts` had a duplicated ternary branch that made the file a syntax error (any dev build failed to parse the route).
+- Impacted files/modules: `app/api/bridge/sync/route.ts`, `tests/bridge-sync-validation.test.mjs`, Service producer (`lib/bridge-sync.ts`, `lib/bridge-sync-payload.mjs`, `app/api/service-contracts/[id]/pay/route.ts`, `/staff/contracts`).
+- Rollback plan: remove the `service.contract.paid` branch and allowlist entry; no schema change in either module.
+- Status: Core side implemented and verified locally. Not deployed (no push/deploy in this session).
