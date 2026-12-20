@@ -58,6 +58,7 @@ const FILES = [
   "migrations/add_bridge_sync_tenant_scope.sql",
   "migrations/add_bridge_credentials.sql",
   "migrations/drop_module_links_active_company.sql",
+  "migrations/fix_invoices_number_tenant_unique.sql",
   "migrations/add_integration_webhook_idempotency.sql",
   "migrations/add_support_tables.sql",
   "migrations/add_support_group_and_permissions.sql",
