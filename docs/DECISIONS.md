@@ -552,4 +552,4 @@
 - Decision: keys belong to one company. Core admin issues a key (`bridge_credentials`, sha256 at rest) and the merchant pastes it into their module UI, which stores it encrypted per shop. Revoking one company never affects another. Env token/map stay as legacy during migration.
 - Impacted files/modules: `migrations/add_bridge_credentials.sql`, `lib/bridge-credentials.ts`, `app/api/bridge/credentials/*`, `app/admin/bridge-link-management`, Bridge auth in `app/api/bridge/*`; Service producer side.
 - Rollback plan: drop the `bridge_credentials` table and env auth keeps working unchanged.
-- Status: in progress (Core + Service first).
+- Status: Core + Service code committed locally. `bridge_credentials` and `mbs_service_shops.bridge_key_enc` applied to production Neon 2026-12-20 (TOTP); Service's Vercel `MBS_BRIDGE_TOKEN` removed. Not deployed yet.
