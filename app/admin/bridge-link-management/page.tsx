@@ -77,7 +77,8 @@ export default function BridgeLinkManagementPage() {
       }
       setNewCode({
         code: data.code,
-        expiresAt: data.expiresAt,
+        // API ส่งมาเป็น expires_at (snake_case) — เดิมอ่าน expiresAt แล้วได้ undefined → "Invalid Date"
+        expiresAt: data.expiresAt ?? data.expires_at,
       });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "เกิดข้อผิดพลาด";
