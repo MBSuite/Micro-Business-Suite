@@ -76,6 +76,15 @@ function isExpired(expiresAt: string): boolean {
   return new Date(expiresAt).getTime() < Date.now();
 }
 
+// กันนาฬิกาถูกย้อน (anti clock-rollback, best-effort): key ที่ออกในอนาคต
+// (issued_at > now + tolerance) ต้องไม่ผ่าน เพราะเครื่องอาจถูกตั้งเวลาย้อนกลับ
+// เพื่อให้ license ที่หมดอายุแล้วดูยังใช้ได้. ไม่แทนที่การตรวจ expiry ปกติ.
+const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
+function isIssuedInFuture(issuedAt: string): boolean {
+  const t = new Date(issuedAt).getTime();
+  return Number.isFinite(t) && Date.now() + CLOCK_SKEW_TOLERANCE_MS < t;
+}
+
 // Parse a license key into its payload (signature NOT verified here)
 // รับได้ทั้ง v1 (MBS.) และ v2 (MBS2.) — payload schema เดียวกัน
 export function parseLicenseKey(key: string): LicensePayload | null {
@@ -163,6 +172,14 @@ function checkPayloadSemantics(payload: LicensePayload): LicenseVerifyResult {
   const shape = validateLicensePayload(payload as unknown as Record<string, unknown>);
   if (!shape.ok) {
     return { valid: false, error: shape.error };
+  }
+
+  if (isIssuedInFuture(payload.issued_at)) {
+    return {
+      valid: false,
+      error: `License issued_at (${payload.issued_at}) is in the future — ตรวจสอบนาฬิกาของเครื่อง (อาจถูกย้อนเวลา)`,
+      reason: "clock_rollback_suspected",
+    };
   }
 
   if (payload.expires_at && isExpired(payload.expires_at)) {

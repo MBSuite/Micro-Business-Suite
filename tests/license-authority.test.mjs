@@ -220,8 +220,20 @@ test("v2 Ed25519: หลาย public key คั่นด้วย , (rotation) 
   assert.match(out, /PASS second key in rotation list/);
 });
 
-test("v2 Ed25519: ไม่มี LICENSE_PUBLIC_KEY → fail closed", () => {
-  const { privateKey } = crypto.generateKeyPairSync("ed25519");
+test("v2 Ed25519: issued_at ในอนาคต (นาฬิกาถูกย้อน) ถูกปฏิเสธ", () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const publicKeyB64 = publicKey.export({ format: "der", type: "spki" }).toString("base64");
+  const future = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  const key = signV2(makePayload({ issued_at: future }), privateKey);
+  const out = runV2Cases(
+    [{ name: "issued_at future rejected", key, fn: "v2", expectValid: false, expectReason: "clock_rollback_suspected" }],
+    publicKeyB64
+  );
+  process.stdout.write(out);
+  assert.match(out, /PASS issued_at future rejected/);
+});
+
+test("v2 Ed25519: ไม่มี LICENSE_PUBLIC_KEY → fail closed", () => {  const { privateKey } = crypto.generateKeyPairSync("ed25519");
   const key = signV2(makePayload(), privateKey);
   const out = runV2Cases([{ name: "no public key configured", key, fn: "v2", expectValid: false }], "");
   process.stdout.write(out);
