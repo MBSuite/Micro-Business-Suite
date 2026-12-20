@@ -187,6 +187,16 @@ export default function RegisterPage() {
                 </div>
               </div>
 
+              <label className="mt-4 flex items-start gap-2 text-xs text-gray-600">
+                <input name="acceptTerms" type="checkbox" required className="mt-0.5 h-4 w-4 rounded border-gray-300" />
+                <span>
+                  ข้าพเจ้ายอมรับ{" "}
+                  <a href="/terms" target="_blank" className="font-bold text-blue-700 underline">ข้อกำหนดการให้บริการ</a>{" "}
+                  และ{" "}
+                  <a href="/privacy" target="_blank" className="font-bold text-blue-700 underline">นโยบายความเป็นส่วนตัว</a>
+                </span>
+              </label>
+
               <button type="submit" disabled={isLoading} className="w-full h-12 mt-6 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-black rounded shadow-lg shadow-blue-200 transition-all uppercase tracking-widest text-sm">
                 {isLoading ? "กำลังประมวลผล..." : "ลงทะเบียนเข้าใช้งาน"}
               </button>
