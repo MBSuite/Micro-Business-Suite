@@ -110,9 +110,17 @@ export async function applyBridgeSyncEvent(input: {
       const invoiceId = inv[0].id;
 
       for (const it of items) {
+        // Module product ids are UUIDs in their own database; Core's
+        // invoice_items.product_id is an INTEGER FK to Core products. Never
+        // pass a module id through: keep it null and rely on the description.
+        const rawProductId = it.product_id;
+        const productId =
+          rawProductId !== null && rawProductId !== undefined && /^[0-9]+$/.test(String(rawProductId))
+            ? Number(rawProductId)
+            : null;
         await client.query(
           `INSERT INTO invoice_items (invoice_id, product_id, description, quantity, unit_price, total_price) VALUES ($1,$2,$3,$4,$5,$6)`,
-          [invoiceId, it.product_id || null, it.product_name || it.description || "item", Number(it.qty || 0), Number(it.price || 0), Number(it.qty || 0) * Number(it.price || 0)]
+          [invoiceId, productId, it.product_name || it.description || "item", Number(it.qty || 0), Number(it.price || 0), Number(it.qty || 0) * Number(it.price || 0)]
         );
       }
 
