@@ -15,7 +15,7 @@ export type BridgeApplyResult =
 
 // Contract for the Rental module's rent receipt event lives in
 // lib/bridge-sync-validation.mjs (shared with the Bridge route).
-import { validateRentReceiptData, validateHotelBookingCheckoutData, validatePharmacySalePaidData } from "@/lib/bridge-sync-validation.mjs";
+import { validateRentReceiptData, validateHotelBookingCheckoutData, validatePharmacySalePaidData, validateServiceContractPaidData } from "@/lib/bridge-sync-validation.mjs";
 
 async function nextInvoiceNumber(client: { query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }> }, companyId: number): Promise<string> {
   let prefix = "INV";
@@ -416,6 +416,85 @@ export async function applyBridgeSyncEvent(input: {
         total: sale.amount,
         payment_no: paymentNo,
         order_id: sale.orderId,
+      };
+    } else if (event === "service.contract.paid") {
+      const parsed = validateServiceContractPaidData(data);
+      if (!parsed.ok || !parsed.normalized) {
+        throw new Error(parsed.ok ? "service.contract.paid payload is invalid" : parsed.error);
+      }
+      const svc = parsed.normalized;
+      const netAmount = svc.amount - svc.vatAmount;
+
+      const invoiceNumber = await nextInvoiceNumber(client, companyId);
+      const description = `ค่าบริการ${svc.customerName ? ` — ${svc.customerName}` : ""} (สัญญา ${svc.contractId})`;
+
+      const { rows: inv } = await client.query(
+        `INSERT INTO invoices (invoice_number, contact_id, net_amount, vat_amount, status, due_date, created_at, issue_date, company_id, discount_amount)
+         VALUES ($1,NULL,$2,$3,'paid',CURRENT_DATE,NOW(),$4,$5,0) RETURNING id`,
+        [invoiceNumber, netAmount, svc.vatAmount, svc.paidDate, companyId]
+      );
+      const invoiceId = inv[0].id;
+
+      await client.query(
+        `INSERT INTO invoice_items (invoice_id, product_id, description, quantity, unit_price, total_price) VALUES ($1,NULL,$2,1,$3,$3)`,
+        [invoiceId, description, netAmount]
+      );
+
+      const paymentNo = `BRG-SVC-${invoiceId}`;
+      await client.query(
+        `INSERT INTO payments (payment_no, payment_date, contact_id, invoice_id, amount, payment_method, status, wht_amount, company_id)
+         VALUES ($1,$2,NULL,$3,$4,$5,'completed',0,$6)`,
+        [paymentNo, svc.paidDate, invoiceId, svc.amount, svc.paymentMethod, companyId]
+      );
+
+      const revenueRes = await createJournalEntry(
+        {
+          entry_date: svc.paidDate,
+          journal_type: "sales",
+          reference_type: "invoice",
+          reference_id: invoiceId,
+          description,
+          debit_account_id: COA_ACCOUNTS.CASH,
+          credit_account_id: COA_ACCOUNTS.SALES_REVENUE,
+          amount: netAmount,
+          document_number: invoiceNumber,
+          notes: `bridge sync ${idempotencyKey}`,
+        },
+        { query: client.query.bind(client) },
+        companyId
+      );
+      if (!revenueRes.success) throw new Error(revenueRes.error || "Service revenue journal failed");
+
+      if (svc.vatAmount > 0) {
+        const vatRes = await createJournalEntry(
+          {
+            entry_date: svc.paidDate,
+            journal_type: "sales",
+            reference_type: "invoice",
+            reference_id: invoiceId,
+            description: `ภาษีขายค่าบริการ`,
+            debit_account_id: COA_ACCOUNTS.CASH,
+            credit_account_id: COA_ACCOUNTS.VAT_PAYABLE,
+            amount: svc.vatAmount,
+            vat_rate: 7,
+            vat_amount: svc.vatAmount,
+            document_number: invoiceNumber,
+            notes: `bridge sync ${idempotencyKey}`,
+          },
+          { query: client.query.bind(client) },
+          companyId
+        );
+        if (!vatRes.success) throw new Error(vatRes.error || "Service VAT journal failed");
+      }
+
+      result = {
+        invoice_id: invoiceId,
+        invoice_number: invoiceNumber,
+        net_amount: netAmount,
+        vat_amount: svc.vatAmount,
+        total: svc.amount,
+        payment_no: paymentNo,
+        contract_id: svc.contractId,
       };
     }
 
