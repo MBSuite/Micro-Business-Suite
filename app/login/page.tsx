@@ -375,6 +375,14 @@ function LoginForm() {
             <p className="text-xs text-gray-400 font-medium">
               ยังไม่มีบัญชี? <Link href="/register" className="text-blue-600 font-bold hover:underline">ลงทะเบียนขอเข้าใช้งาน</Link>
             </p>
+            <p className="mt-3 text-xs text-gray-400 font-medium">
+              การเข้าใช้งานถือว่ายอมรับ{" "}
+              <Link href="/terms" className="underline hover:text-gray-600">ข้อกำหนดการให้บริการ</Link>
+              {" "}และ{" "}
+              <Link href="/privacy" className="underline hover:text-gray-600">นโยบายความเป็นส่วนตัว</Link>
+              {" · "}
+              <Link href="/help" className="underline hover:text-gray-600">ช่วยเหลือ</Link>
+            </p>
           </div>
         </div>
 
