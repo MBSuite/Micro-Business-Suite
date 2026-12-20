@@ -10,6 +10,7 @@ import {
   validateOrderPaidData,
   validateRentReceiptData,
   validateHotelBookingCheckoutData,
+  validatePharmacySalePaidData,
   ALLOWED_EVENTS,
 } from "@/lib/bridge-sync-validation.mjs";
 import {
@@ -44,6 +45,8 @@ export async function POST(req: Request) {
       ? validateRentReceiptData(data)
       : event === "hotel.booking.checked_out"
         ? validateHotelBookingCheckoutData(data)
+        : event === "pharmacy.sale.paid"
+          ? validatePharmacySalePaidData(data)
         : validateOrderPaidData(data);
   if (!od.ok) return bad(od.error as string);
 
