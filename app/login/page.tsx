@@ -50,7 +50,14 @@ function LoginForm() {
       const data = await res.json();
 
       if (!res.ok && !data?.requires2FA) {
-        setError(data.error || "เข้าสู่ระบบไม่สำเร็จ");
+        // แปลข้อความ error จาก API เป็นภาษาไทยที่ผู้ใช้เข้าใจ (API เดิมตอบอังกฤษ)
+        const message =
+          data.error === "Invalid credentials"
+            ? "อีเมลหรือรหัสผ่านไม่ถูกต้อง"
+            : data.error === "Account suspended"
+              ? "บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแล"
+              : data.error || "เข้าสู่ระบบไม่สำเร็จ";
+        setError(message);
       } else if (data?.requires2FA && data?.pendingToken) {
         setPendingToken(data.pendingToken);
         setError("");
