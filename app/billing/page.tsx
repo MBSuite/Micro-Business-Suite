@@ -75,6 +75,24 @@ export default function BillingPage() {
 
   const active = subscriptions.find((s) => s.status === "active" || s.status === "trialing");
 
+  async function openPortal() {
+    setStarting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/billing/portal", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        setError(data.error || "เปิดหน้าจัดการไม่สำเร็จ");
+        return;
+      }
+      window.location.href = data.url;
+    } catch {
+      setError("เชื่อมต่อระบบไม่สำเร็จ");
+    } finally {
+      setStarting(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-gray-50 px-4 py-10">
       <section className="mx-auto max-w-2xl space-y-6 rounded-2xl border bg-white p-6 shadow-sm">
@@ -128,6 +146,16 @@ export default function BillingPage() {
         >
           {starting ? "กำลังเปิดหน้าชำระเงิน..." : active ? "ต่ออายุ / เพิ่มสาขา" : "ชำระค่าบริการรายเดือน"}
         </button>
+
+        {subscriptions.length > 0 && (
+          <button
+            onClick={() => void openPortal()}
+            disabled={starting}
+            className="min-h-11 w-full rounded-xl border border-gray-300 px-4 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            จัดการบัตร / ยกเลิกการต่ออายุ
+          </button>
+        )}
 
         <p className="text-center text-xs text-gray-400">
           การชำระเงินดำเนินการโดย Stripe · ไม่มีการเก็บข้อมูลบัตรในระบบของเรา
