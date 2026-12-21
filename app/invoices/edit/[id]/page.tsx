@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import { query } from "@/lib/db";
-import { auth, getUserCompanyId } from "@/lib/auth";
+import { auth } from "@/lib/auth";
 import { Suspense } from "react";
 import EditInvoiceClient from "./EditInvoiceClient";
 
@@ -10,13 +10,15 @@ async function getInvoice(id: string) {
   try {
     const session = await auth();
     if (!session?.user?.id) return null;
-    const companyId = await getUserCompanyId(session.user.id);
+    // One round-trip: the company scope comes from the user row inside the query
+    // instead of a separate getUserCompanyId call (each query costs ~0.5-1s here).
     const res = await query(`
       SELECT i.*, c.name as customer_name 
       FROM invoices i 
       LEFT JOIN contacts c ON i.contact_id = c.id AND c.company_id = i.company_id
-      WHERE i.id = $1 AND i.company_id = $2
-    `, [id, companyId]);
+      WHERE i.id = $1
+        AND i.company_id = (SELECT company_id FROM users WHERE id = $2 LIMIT 1)
+    `, [id, session.user.id]);
     return res.rows[0];
   } catch (e) {
     return null;
