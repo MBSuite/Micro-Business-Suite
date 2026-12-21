@@ -24,7 +24,7 @@ export default function HelpPage() {
           {email ? (
             <p className="text-sm text-neutral-700">อีเมล: <a className="underline" href={`mailto:${email}`}>{email}</a></p>
           ) : (
-            <p className="text-sm text-neutral-500">อีเมล: ติดต่อผู้ดูแลร้านของท่าน</p>
+            <p className="text-sm text-neutral-500">อีเมล: <a className="underline" href="mailto:grids@microtronic.biz">grids@microtronic.biz</a></p>
           )}
           {lineUrl ? (
             <p className="text-sm text-neutral-700">LINE: <a className="underline" href={lineUrl}>เปิดแชทกับทีมงาน</a></p>

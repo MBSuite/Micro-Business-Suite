@@ -15,9 +15,9 @@ export const COMPANY_INFO = {
   name: "Microtronic Co., Ltd.",
   taxId: "[เลขทะเบียน/เลขผู้เสียภาษี]",
   address: "[ที่อยู่]",
-  email: "[อีเมลติดต่อ]",
+  email: "grids@microtronic.biz",
   phone: "[เบอร์โทร]",
-  website: "https://www.mbsuite.app",
+  website: "https://microtronic.biz",
 };
 
 export const TERMS_SECTIONS: LegalSection[] = [
