@@ -59,6 +59,8 @@ const PUBLIC_API_EXACT = new Set([
   "/api/bridge/sync",
   // Stripe webhook: authenticated by its signature inside the route handler.
   "/api/billing/webhook",
+  // In-app support form: authenticated by the shop Bridge key in the handler.
+  "/api/support/inapp",
   // Admin license bridge — ตรวจ service token ใน route handler เอง (MBS_ADMIN_LICENSE_TOKEN)
   // ห้ามใช้ MBS_BRIDGE_TOKEN ซ้ำ; endpoint นี้ต้องไม่ถูก session guard ของ proxy บล็อก
   "/api/bridge/admin-license",
