@@ -181,17 +181,39 @@ export async function verifyToken(token: string): Promise<UserSession | null> {
 }
 
 // Get session from cookie (returns { user: ... } format like next-auth)
+// Short in-memory cache for the per-request user lookup: a page often calls
+// auth() several times within seconds, and each DB round-trip costs ~0.5-1s.
+// 5 seconds keeps suspension/password-reset effects effectively immediate.
+type AuthUserRow = {
+  id: string | number;
+  email: string;
+  name: string;
+  role: string;
+  password_changed_at: Date | string | null;
+  status: string | null;
+};
+const authUserCache = new Map<string, { at: number; row: AuthUserRow | null }>();
+const AUTH_USER_CACHE_MS = 5000;
+
 export async function auth(): Promise<{ user: UserSession } | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("session-token")?.value;
   if (!token) return null;
   const session = await verifyToken(token);
   if (!session) return null;
-  const userResult = await query(
-    "SELECT id, email, name, role, password_changed_at, status FROM users WHERE id = $1 LIMIT 1",
-    [session.id]
-  );
-  const user = userResult.rows[0];
+  const cached = authUserCache.get(String(session.id));
+  let user: AuthUserRow | undefined;
+  if (cached && Date.now() - cached.at < AUTH_USER_CACHE_MS) {
+    user = cached.row ?? undefined;
+  } else {
+    const userResult = await query(
+      "SELECT id, email, name, role, password_changed_at, status FROM users WHERE id = $1 LIMIT 1",
+      [session.id]
+    );
+    user = userResult.rows[0] as AuthUserRow | undefined;
+    if (authUserCache.size > 500) authUserCache.clear();
+    authUserCache.set(String(session.id), { at: Date.now(), row: user ?? null });
+  }
   if (!user) return null;
 
   // บัญชีที่ถูกระงับต้องใช้ session เดิมไม่ได้ทันที ไม่ใช่รอ JWT หมดอายุ
