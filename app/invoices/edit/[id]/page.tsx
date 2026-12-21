@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import { query } from "@/lib/db";
 import { auth, getUserCompanyId } from "@/lib/auth";
+import { Suspense } from "react";
 import EditInvoiceClient from "./EditInvoiceClient";
 
 export const dynamic = 'force-dynamic';
@@ -22,8 +23,18 @@ async function getInvoice(id: string) {
   }
 }
 
-export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+function InvoiceLoading() {
+  return (
+    <main className="min-h-screen bg-gray-100 flex items-center justify-center">
+      <div className="text-center">
+        <div className="mx-auto mb-3 h-12 w-12 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" />
+        <p className="text-sm font-medium text-gray-500">กำลังโหลดใบแจ้งหนี้...</p>
+      </div>
+    </main>
+  );
+}
+
+async function InvoiceEditLoader({ id }: { id: string }) {
   const invoice = await getInvoice(id);
 
   if (!invoice) {
@@ -43,4 +54,13 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   }
 
   return <EditInvoiceClient invoice={invoice} />;
+}
+
+export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return (
+    <Suspense fallback={<InvoiceLoading />}>
+      <InvoiceEditLoader id={id} />
+    </Suspense>
+  );
 }

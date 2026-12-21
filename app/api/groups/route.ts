@@ -13,7 +13,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userIsAdmin = await isAdmin(session.user.id);
+    // The session row already carries the role: only ask the DB for group-based admins.
+    const sessionRole = String(session.user.role || "").toLowerCase();
+    const userIsAdmin =
+      sessionRole === "admin" || sessionRole === "superadmin" ? true : await isAdmin(session.user.id);
     if (!userIsAdmin) {
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
@@ -54,7 +57,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Only admin/superadmin can create groups
-    const userIsAdmin = await isAdmin(session.user.id);
+    // The session row already carries the role: only ask the DB for group-based admins.
+    const sessionRole = String(session.user.role || "").toLowerCase();
+    const userIsAdmin =
+      sessionRole === "admin" || sessionRole === "superadmin" ? true : await isAdmin(session.user.id);
     if (!userIsAdmin) {
       return NextResponse.json({ error: "Permission denied" }, { status: 403 });
     }
