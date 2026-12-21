@@ -69,6 +69,19 @@ export default async function SettingsPage() {
         <SettingsClient initialData={company} />
         <TwoFactorSettings />
 
+        <div className="mt-8 rounded-xl border bg-white p-5">
+          <h2 className="text-sm font-bold text-gray-800">ค่าบริการและใบเสร็จ</h2>
+          <p className="mt-1 text-xs text-gray-500">
+            ดูสถานะค่าบริการรายเดือนของสาขา ชำระเงิน หรือจัดการบัตรผ่าน Stripe
+          </p>
+          <Link
+            href="/billing"
+            className="mt-3 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            ไปที่หน้าค่าบริการ
+          </Link>
+        </div>
+
         <div className="text-center text-gray-400 text-xs font-medium pb-8 border-t border-gray-200 pt-6 mt-12">
            Powered by Microtronic © 2026 Microtronic Co., Ltd.
         </div>
