@@ -24,12 +24,14 @@ export default function InventoryRowActions({ id, name }: { id: string | number,
     <div className="flex justify-end gap-3 translate-x-3 group-hover:translate-x-0 transition-all opacity-0 group-hover:opacity-100">
       <Link 
         href={`/inventory/edit/${id}`} 
+        aria-label={`แก้ไข ${name}`}
         className="p-3 bg-violet-50 text-violet-600 hover:bg-violet-600 hover:text-white rounded-lg transition-all shadow-sm"
       >
         <Edit size={16} />
       </Link>
       <button 
         onClick={handleDelete}
+        aria-label={`ลบ ${name}`}
         disabled={isDeleting}
         className="p-3 bg-rose-50 text-rose-400 hover:bg-rose-600 hover:text-white rounded-lg transition-all shadow-sm disabled:opacity-50"
       >
