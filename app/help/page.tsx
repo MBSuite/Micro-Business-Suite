@@ -8,8 +8,6 @@ export const metadata = { title: "ช่วยเหลือและสนั�
  */
 export default function HelpPage() {
   const email = process.env.SUPPORT_EMAIL || "";
-  const lineUrl = process.env.SUPPORT_LINE_URL || "";
-  const phone = process.env.SUPPORT_PHONE || "";
 
   return (
     <main className="min-h-screen bg-neutral-50 px-4 py-10 sm:px-6">
@@ -22,16 +20,10 @@ export default function HelpPage() {
         <section className="mt-6 space-y-2">
           <h2 className="text-base font-semibold text-neutral-900">ช่องทางติดต่อ</h2>
           {email ? (
-            <p className="text-sm text-neutral-700">อีเมล: <a className="underline" href={`mailto:${email}`}>{email}</a></p>
+            <p className="text-sm text-neutral-700">หรือส่งอีเมลโดยตรง: <a className="underline" href={`mailto:${email}`}>{email}</a></p>
           ) : (
-            <p className="text-sm text-neutral-500">อีเมล: <a className="underline" href="mailto:grids@microtronic.biz">grids@microtronic.biz</a></p>
+            <p className="text-sm text-neutral-500">หรือส่งอีเมลโดยตรง: <a className="underline" href="mailto:grids@microtronic.biz">grids@microtronic.biz</a></p>
           )}
-          {lineUrl ? (
-            <p className="text-sm text-neutral-700">LINE: <a className="underline" href={lineUrl}>เปิดแชทกับทีมงาน</a></p>
-          ) : null}
-          {phone ? (
-            <p className="text-sm text-neutral-700">โทร: <a className="underline" href={`tel:${phone}`}>{phone}</a></p>
-          ) : null}
         </section>
 
         <section className="mt-6 space-y-2">
