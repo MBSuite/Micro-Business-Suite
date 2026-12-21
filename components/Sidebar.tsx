@@ -310,6 +310,14 @@ export default function Sidebar({
               {(!isCollapsed || isMobileOpen) && <span className="text-xs font-black uppercase tracking-widest">Secure Logout</span>}
             </button>
           )}
+
+          {(!isCollapsed || isMobileOpen) && (
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-2 pt-1 text-[11px] font-medium text-slate-500">
+              <Link href="/terms" className="hover:text-slate-300">ข้อกำหนด</Link>
+              <Link href="/privacy" className="hover:text-slate-300">ความเป็นส่วนตัว</Link>
+              <Link href="/help" className="hover:text-slate-300">ช่วยเหลือ</Link>
+            </div>
+          )}
         </div>
       </aside>
     </>

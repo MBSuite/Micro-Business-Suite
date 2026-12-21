@@ -45,7 +45,7 @@ export default function PrintReceiptPage() {
   const fetchData = async () => {
     try {
       const [paymentRes, companyRes] = await Promise.all([
-        fetch(`/api/payments/${params.id}`),
+        fetch(`/api/payments/${params.id}`, { signal: AbortSignal.timeout(15000) }),
         fetch("/api/company"),
       ]);
 

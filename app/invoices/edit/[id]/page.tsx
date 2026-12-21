@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 import { query } from "@/lib/db";
 import { auth, getUserCompanyId } from "@/lib/auth";
-import { notFound } from "next/navigation";
 import EditInvoiceClient from "./EditInvoiceClient";
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +27,19 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
   const invoice = await getInvoice(id);
 
   if (!invoice) {
-    notFound();
+    // Explicit UI instead of notFound(): the default not-found render left the
+    // main area empty, which looked like a broken page.
+    return (
+      <main className="min-h-screen bg-gray-100 flex items-center justify-center">
+        <div className="rounded-lg bg-white p-8 text-center shadow">
+          <p className="text-lg font-semibold text-gray-800">ไม่พบใบแจ้งหนี้</p>
+          <p className="mt-1 text-sm text-gray-500">รายการนี้อาจถูกลบไปแล้ว หรือไม่ได้อยู่ในบริษัทของคุณ</p>
+          <a href="/invoices" className="mt-4 inline-block rounded bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
+            กลับไปรายการใบแจ้งหนี้
+          </a>
+        </div>
+      </main>
+    );
   }
 
   return <EditInvoiceClient invoice={invoice} />;

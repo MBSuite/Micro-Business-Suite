@@ -31,7 +31,7 @@ export default function EditPaymentPage() {
 
   const fetchPayment = async () => {
     try {
-      const res = await fetch(`/api/payments/${params.id}`);
+      const res = await fetch(`/api/payments/${params.id}`, { signal: AbortSignal.timeout(15000) });
       if (res.ok) {
         const data = await res.json();
         setPayment(data.payment);
