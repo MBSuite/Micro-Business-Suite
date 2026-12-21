@@ -49,3 +49,12 @@ body {
   border-radius: 0.25rem;
   margin-bottom: 1rem;
 }
+
+
+/* Touch devices: keep interactive controls at the recommended 44px target. */
+@media (pointer: coarse) {
+  button, [role="button"], input, select, textarea { min-height: 44px; }
+  button { min-width: 44px; }
+}
+
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

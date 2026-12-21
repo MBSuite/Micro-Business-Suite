@@ -16,7 +16,7 @@ export const COMPANY_INFO = {
   taxId: "0105561182888",
   address: "136/34 ถนนประดิพัทธ์ แขวงพญาไท เขตพญาไท กรุงเทพมหานคร 10400",
   email: "grids@microtronic.biz",
-  phone: "[เบอร์โทร]",
+  phone: "",
   website: "https://microtronic.biz",
 };
 
