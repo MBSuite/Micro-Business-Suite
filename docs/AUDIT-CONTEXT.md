@@ -20,7 +20,7 @@
 | CORE-21-01 | `/admin/groups`, `/admin/members` โหลดช้า | ✅ PASS (ช้า 2–6 วิ แต่ขึ้น) |
 | CORE-21-02 | payments edit/print ค้าง | ✅ PASS ("ไม่พบข้อมูล") |
 | CORE-21-03 | `/invoices/edit/19` หน้าว่าง | ✅ PASS ("ไม่พบใบแจ้งหนี้" + ลิงก์กลับ) |
-| CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ⛔ ยังเปิด (production ไม่มีข้อมูลสินค้า จึงยังไม่มี id จริงให้ทดสอบ) |
+| CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ✅ PASS: seed สินค้าทดสอบใน disposable DB แล้วคลิก edit จากรายการ → `/inventory/edit/2` แสดงฟอร์มจริง (เพิ่ม aria-label ปุ่มแถว `3499617`) |
 | CORE-21-05 | Terms/Privacy/Help ไม่อยู่ใน sidebar | ✅ PASS (อยู่ใน sidebar มุมล่าง) |
 | CORE-21-06 | เซสชันหลุดบ่อยระหว่างใช้งาน | 🟠 อธิบายได้บางส่วน: `NEXTAUTH_SECRET` ถูก rotate 2026-12-21 (session เดิมทั้งหมดถูกออก) — ถ้ายังหลุดหลังล็อกอินใหม่ ให้แจ้งเป็นบั๊กแยก |
 | CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ มีฟอร์ม "ส่งข้อความถึงทีมงาน" บน deployed (ตรวจ 2026-12-21) + endpoint `/api/support/inapp` |
@@ -28,6 +28,12 @@
 ## ข้อมูลในระบบตอนตรวจ
 - 2026-12-21: หลังรีเซ็ตตามคำสั่งเจ้าของ → companies 1 · users 1 (`admin@mbsuite.app`) · invoices 0 · journal 0 · module shops/users 0
 - ชุดข้อมูลกลาง TEST-DATA-MASTER ถูก seed เฉพาะ disposable DB (`mbs_master_test`) ไม่ได้อยู่บน production
+
+## CORE-21-06 (session หลุด) — สรุปสาเหตุ
+- JWT อายุ **1 วัน** (`setExpirationTime("1d")`, `SESSION_MAX_AGE=86400`) ไม่มี sliding renewal
+- `NEXTAUTH_SECRET` ถูก **rotate วันนี้** → token เดิมทั้งหมดใช้ไม่ได้พร้อมกัน (ทำให้ดูเหมือนหลุดบ่อย)
+- logout ลบแค่ cookie (ไม่มี server-side revoke)
+- ไม่พบ logic ที่ทำให้ cookie หลุดกลางคันในโค้ด auth/proxy; ถ้าหลุดก่อน 1 วันหลังล็อกอินใหม่ ให้ถือเป็นบั๊กแยกและเก็บเวลา/หน้าเกิดเหตุ
 
 ## อัปเดตโดย DEV (2026-12-21)
 - หน้า `/terms` `/privacy` `/legal` `/help` เปิดสาธารณะแล้ว (เดิม 307 ไป login) · sidebar มุมล่างมี 3 ลิงก์
