@@ -1,0 +1,46 @@
+# Audit Context — Core (Micro-Business-Suite) · 2026-12-21
+
+> ใช้เป็นบริบทตั้งต้นเวลาสานงาน audit ต่อ (ห้ามเดา: ยืนยันสถานะล่าสุดด้วยการคลิกทุกครั้ง)
+
+## ระบบ
+- แอป: Core / Micro-Business-Suite (ศูนย์บัญชีกลาง) — repo `00-PRODUCTS/Micro-Business-Suite`
+- URL: https://micro-business-suite.vercel.app
+- สภาพแวดล้อม: deployed (Vercel + Neon) · ตรวจด้วย browser จริง · MODE: TESTER (ไม่แก้โค้ด)
+- บัญชี: `admin@mbsuite.app` (superadmin) · Module QA owners · U01 ของ TEST-DATA-MASTER = 401 ยังไม่ seeded
+
+## ขอบเขตที่ตรวจแล้ว
+- **80/80 route** เปิดจริงครบ (นับจาก `app/**/page.tsx`) · ภาพ `screenshots/` 80 ภาพ
+- รีเทสต์ซ้ำ 5 รอบเฉพาะหน้าที่มีปัญหา + หน้า legal/help · ภาพ `screenshots-retest/` … `screenshots-retest5/`
+- Responsive 320/768/1440 (ไม่มี horizontal overflow) · Tab order 6 ครั้งแรก
+- 3 หน้าที่สำคัญ: Terms `/terms` · Privacy `/privacy` · Help `/help`
+
+## Findings (สถานะล่าสุด)
+| ID | เรื่อง | สถานะ |
+|---|---|---|
+| CORE-21-01 | `/admin/groups`, `/admin/members` โหลดช้า | ✅ PASS (ช้า 2–6 วิ แต่ขึ้น) |
+| CORE-21-02 | payments edit/print ค้าง | ✅ PASS ("ไม่พบข้อมูล") |
+| CORE-21-03 | `/invoices/edit/19` หน้าว่าง | ✅ PASS ("ไม่พบใบแจ้งหนี้" + ลิงก์กลับ) |
+| CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ⛔ ยังเปิด (production ไม่มีข้อมูลสินค้า จึงยังไม่มี id จริงให้ทดสอบ) |
+| CORE-21-05 | Terms/Privacy/Help ไม่อยู่ใน sidebar | ✅ PASS (อยู่ใน sidebar มุมล่าง) |
+| CORE-21-06 | เซสชันหลุดบ่อยระหว่างใช้งาน | 🟠 อธิบายได้บางส่วน: `NEXTAUTH_SECRET` ถูก rotate 2026-12-21 (session เดิมทั้งหมดถูกออก) — ถ้ายังหลุดหลังล็อกอินใหม่ ให้แจ้งเป็นบั๊กแยก |
+| CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ มีฟอร์ม "ส่งข้อความถึงทีมงาน" บน deployed (ตรวจ 2026-12-21) + endpoint `/api/support/inapp` |
+
+## ข้อมูลในระบบตอนตรวจ
+- 2026-12-21: หลังรีเซ็ตตามคำสั่งเจ้าของ → companies 1 · users 1 (`admin@mbsuite.app`) · invoices 0 · journal 0 · module shops/users 0
+- ชุดข้อมูลกลาง TEST-DATA-MASTER ถูก seed เฉพาะ disposable DB (`mbs_master_test`) ไม่ได้อยู่บน production
+
+## อัปเดตโดย DEV (2026-12-21)
+- หน้า `/terms` `/privacy` `/legal` `/help` เปิดสาธารณะแล้ว (เดิม 307 ไป login) · sidebar มุมล่างมี 3 ลิงก์
+- `/api/billing/checkout` + `/billing` ใช้งานบน deployed (webhook ตรวจลายเซ็นผ่าน)
+- production Neon: apply migration consent/billing/unique ที่อนุมัติแล้ว พร้อม backup และ ledger
+
+## ยังไม่ได้ตรวจ (ห้ามสรุปว่าผ่าน)
+Contrast วัดค่าจริง · screen reader · Core Web Vitals จากผู้ใช้จริง · zoom 200% · Safari/Edge/Firefox · modal/ฟอร์มทุกตัว · role อื่น (staff หลายบทบาท)
+
+## ผลตัดสิน UX/UI
+**ผ่านมีเงื่อนไข** (E เฉลี่ย 3.0) — เหลืองานหน้า detail และความเร็ว
+
+## ไฟล์อ้างอิง
+- `01-DOCS/sitemap/Core/Core-SITEMAP.md` (Site Map ละเอียด + findings + รีเทสต์ทุกรอบ)
+- `01-DOCS/sitemap/Core/Core-UX-ACCEPTANCE-2026-12-21.md` (ตรวจรับตาม checklist)
+- `01-DOCS/sitemap/Core/screenshots/`, `screenshots-retest*/`, `screenshots-responsive/`
