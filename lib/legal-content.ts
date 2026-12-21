@@ -12,9 +12,9 @@ export const LEGAL_UPDATED_AT = "21 ธันวาคม 2569";
 export const LEGAL_VERSION = "2026-12-21";
 
 export const COMPANY_INFO = {
-  name: "Microtronic Co., Ltd.",
-  taxId: "[เลขทะเบียน/เลขผู้เสียภาษี]",
-  address: "[ที่อยู่]",
+  name: "บริษัท ไมโครทรอนิก (ไทยแลนด์) จำกัด (MICROTRONIC (THAILAND) CO., LTD.)",
+  taxId: "0105561182888",
+  address: "136/34 ถนนประดิพัทธ์ แขวงพญาไท เขตพญาไท กรุงเทพมหานคร 10400",
   email: "grids@microtronic.biz",
   phone: "[เบอร์โทร]",
   website: "https://microtronic.biz",
@@ -24,7 +24,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     heading: "1. การให้บริการ",
     body: [
-      "บริษัท Microtronic Co., Ltd. (\"ผู้ให้บริการ\") ให้บริการซอฟต์แวร์แบบสมัครใช้ (SaaS) ภายใต้แบรนด์ MBSuite / Micro Business Suite สำหรับธุรกิจขนาดเล็กและ SME",
+      "บริษัท บริษัท ไมโครทรอนิก (ไทยแลนด์) จำกัด (MICROTRONIC (THAILAND) CO., LTD.) (\"ผู้ให้บริการ\") ให้บริการซอฟต์แวร์แบบสมัครใช้ (SaaS) ภายใต้แบรนด์ MBSuite / Micro Business Suite สำหรับธุรกิจขนาดเล็กและ SME",
       "การใช้งานถือว่าผู้ใช้ยอมรับข้อกำหนดนี้",
     ],
   },
@@ -100,7 +100,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
 export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "1. ผู้ควบคุมข้อมูล",
-    body: ["บริษัท Microtronic Co., Ltd. · [ที่อยู่] · grids@microtronic.biz"],
+    body: ["บริษัท บริษัท ไมโครทรอนิก (ไทยแลนด์) จำกัด (MICROTRONIC (THAILAND) CO., LTD.) · 136/34 ถนนประดิพัทธ์ แขวงพญาไท เขตพญาไท กรุงเทพมหานคร 10400 · grids@microtronic.biz"],
   },
   {
     heading: "2. ข้อมูลที่เก็บ",
@@ -161,7 +161,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
   {
     heading: "11. ติดต่อผู้ควบคุมข้อมูล / DPO",
     body: [
-      "ผู้ควบคุมข้อมูล: บริษัท Microtronic Co., Ltd. · [ที่อยู่]",
+      "ผู้ควบคุมข้อมูล: บริษัท บริษัท ไมโครทรอนิก (ไทยแลนด์) จำกัด (MICROTRONIC (THAILAND) CO., LTD.) · 136/34 ถนนประดิพัทธ์ แขวงพญาไท เขตพญาไท กรุงเทพมหานคร 10400",
       "อีเมลสำหรับคำขอ PDPA และข้อร้องเรียน: grids@microtronic.biz",
       "หากไม่ได้รับการแก้ไข ผู้ใช้ร้องเรียนต่อสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล (สคส.) ได้",
     ],
