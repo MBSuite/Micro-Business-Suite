@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SupportForm from "./SupportForm";
 
 export const metadata = { title: "ช่วยเหลือและสนับสนุน" };
 
@@ -25,6 +26,8 @@ export default function HelpPage() {
             <p className="text-sm text-neutral-500">หรือส่งอีเมลโดยตรง: <a className="underline" href="mailto:grids@microtronic.biz">grids@microtronic.biz</a></p>
           )}
         </section>
+
+        <SupportForm />
 
         <section className="mt-6 space-y-2">
           <h2 className="text-base font-semibold text-neutral-900">คำถามที่พบบ่อย</h2>
