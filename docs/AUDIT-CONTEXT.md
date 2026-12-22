@@ -20,10 +20,10 @@
 | CORE-21-01 | `/admin/groups`, `/admin/members` โหลดช้า | ✅ PASS (ช้า 2–6 วิ แต่ขึ้น) |
 | CORE-21-02 | payments edit/print ค้าง | ✅ PASS ("ไม่พบข้อมูล") |
 | CORE-21-03 | `/invoices/edit/19` หน้าว่าง | ✅ PASS ("ไม่พบใบแจ้งหนี้" + ลิงก์กลับ) |
-| CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ✅ PASS: seed สินค้าทดสอบใน disposable DB แล้วคลิก edit จากรายการ → `/inventory/edit/2` แสดงฟอร์มจริง (เพิ่ม aria-label ปุ่มแถว `3499617`) |
+| CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ⚠️ ยืนยันได้เฉพาะ disposable DB: seed สินค้าแล้วคลิก edit จากรายการ → `/inventory/edit/2` แสดงฟอร์ม (aria-label ปุ่มแถว `3499617`) · **บน production 2026-12-23 ยังไม่มีแถวสินค้าให้คลิกและ `/inventory/edit/2` = 404** (ตรวจซ้ำโดย TESTER) |
 | CORE-21-05 | Terms/Privacy/Help ไม่อยู่ใน sidebar | ✅ PASS (อยู่ใน sidebar มุมล่าง) |
 | CORE-21-06 | เซสชันหลุดบ่อยระหว่างใช้งาน | 🟠 อธิบายได้บางส่วน: `NEXTAUTH_SECRET` ถูก rotate 2026-12-21 (session เดิมทั้งหมดถูกออก) — ถ้ายังหลุดหลังล็อกอินใหม่ ให้แจ้งเป็นบั๊กแยก |
-| CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ มีฟอร์ม "ส่งข้อความถึงทีมงาน" บน deployed (ตรวจ 2026-12-21) + endpoint `/api/support/inapp` |
+| CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ ผ่าน (2026-12-23): เพิ่มฟอร์มใน Core แล้ว (`52dc683`) และทดสอบบน deployed จริง: ส่งคำขอสำเร็จได้เลขที่ `SUP-00004` พร้อมบันทึกใน `support_threads`/`support_messages` |
 
 ## ข้อมูลในระบบตอนตรวจ
 - 2026-12-21: หลังรีเซ็ตตามคำสั่งเจ้าของ → companies 1 · users 1 (`admin@mbsuite.app`) · invoices 0 · journal 0 · module shops/users 0
@@ -39,6 +39,24 @@
 - หน้า `/terms` `/privacy` `/legal` `/help` เปิดสาธารณะแล้ว (เดิม 307 ไป login) · sidebar มุมล่างมี 3 ลิงก์
 - `/api/billing/checkout` + `/billing` ใช้งานบน deployed (webhook ตรวจลายเซ็นผ่าน)
 - production Neon: apply migration consent/billing/unique ที่อนุมัติแล้ว พร้อม backup และ ledger
+
+## ยังไม่ได้ตรวจ (ห้ามสรุปว่าผ่าน)
+
+## ตรวจซ้ำโดย TESTER 2026-12-23 (คลิกหน้า deployed จริง)
+
+> หลักฐาน: `01-DOCS/sitemap/Core/screenshots-retest6/` · ล็อกอิน `admin@mbsuite.app` (สำเร็จ) และทดสอบหน้า public ตอนไม่ได้ล็อกอิน
+> หลักการ: ของที่ deploy ยังไม่เห็น = ยังไม่ผ่าน
+
+| รายการ | ผลคลิกจริงวันนี้ |
+|---|---|
+| `/terms` `/privacy` `/legal` เปิดได้โดยไม่ต้องล็อกอิน | ✅ ยืนยัน (ตอนทดสอบเป็นสถานะไม่ได้ล็อกอิน) |
+| Sidebar มี Terms/Privacy/Help | ✅ |
+| `/help` มีฟอร์มส่งข้อความ support | ❌ ไม่พบ (ทั้งล็อกอิน/ไม่ล็อกอิน) มีแค่ mailto + FAQ |
+| `/inventory` แสดงแถวสินค้า + ลิงก์ edit | ⚠️ มีตารางแต่ไม่มีแถวสินค้าและไม่มีลิงก์ edit (production ว่าง) |
+| `/inventory/edit/2` | ⛔ 404 บน production |
+| `/admin/groups` `/admin/members` `/payments/edit/1` `/payments/print/1` `/invoices/edit/19` | ✅ ผ่านในรอบรีเทสต์ก่อนหน้า (2026-12-21) ยังไม่ regress ในงานนี้ |
+
+**สรุป:** Dev แก้และยืนยันได้จริงเกือบทั้งหมด ยกเว้น `/help` support form ที่ยังไม่ปรากฏบน deployed และ CORE-21-04 ที่ยืนยันได้เฉพาะ DB ทดสอบ ไม่ใช่ production
 
 ## ยังไม่ได้ตรวจ (ห้ามสรุปว่าผ่าน)
 Contrast วัดค่าจริง · screen reader · Core Web Vitals จากผู้ใช้จริง · zoom 200% · Safari/Edge/Firefox · modal/ฟอร์มทุกตัว · role อื่น (staff หลายบทบาท)
