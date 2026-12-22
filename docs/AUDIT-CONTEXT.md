@@ -22,8 +22,8 @@
 | CORE-21-03 | `/invoices/edit/19` หน้าว่าง | ✅ PASS ("ไม่พบใบแจ้งหนี้" + ลิงก์กลับ) |
 | CORE-21-04 | expenses/inventory detail 404 ไม่มีลิงก์จากรายการ | ⚠️ ยืนยันได้เฉพาะ disposable DB: seed สินค้าแล้วคลิก edit จากรายการ → `/inventory/edit/2` แสดงฟอร์ม (aria-label ปุ่มแถว `3499617`) · **บน production 2026-12-23 ยังไม่มีแถวสินค้าให้คลิกและ `/inventory/edit/2` = 404** (ตรวจซ้ำโดย TESTER) |
 | CORE-21-05 | Terms/Privacy/Help ไม่อยู่ใน sidebar | ✅ PASS (อยู่ใน sidebar มุมล่าง) |
-| CORE-21-06 | เซสชันหลุดบ่อยระหว่างใช้งาน | 🟠 อธิบายได้บางส่วน: `NEXTAUTH_SECRET` ถูก rotate 2026-12-21 (session เดิมทั้งหมดถูกออก) — ถ้ายังหลุดหลังล็อกอินใหม่ ให้แจ้งเป็นบั๊กแยก |
-| CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ ผ่าน (2026-12-23): เพิ่มฟอร์มใน Core แล้ว (`52dc683`) และทดสอบบน deployed จริง: ส่งคำขอสำเร็จได้เลขที่ `SUP-00004` พร้อมบันทึกใน `support_threads`/`support_messages` |
+| CORE-21-06 | เซสชันหลุดบ่อยระหว่างใช้งาน | 🟠 อธิบายได้ (พิสูจน์จากภายนอกแล้วบางส่วน): JWT อายุ 24 ชม. แน่นอน ไม่ต่ออายุเมื่อใช้งาน · logout ลบแค่ cookie ไม่มี server-side revoke · `NEXTAUTH_SECRET` rotate 2026-12-21 ทำให้ session เดิมทั้งหมดใช้ไม่ได้พร้อมกัน · ไม่สามารถพิสูจน์ "หลุดภายในไม่กี่นาที" ซ้ำได้ใน browser context เดียว (401 ที่เจอมาจาก context ที่ไม่มี token ที่ยังไม่หมดอายุ) |
+| CORE-21-07 | `/help` ไม่มีฟอร์ม support ในหน้า มีแค่ mailto | ✅ ผ่านเต็ม (2026-12-23): TESTER กดส่งเองบน deployed สำเร็จ → **SUP-00005** ("ส่งข้อความแล้ว · เลขที่คำขอ SUP-00005") · ภาพ `screenshots-retest6/help-form-submitted.png` |
 
 ## ข้อมูลในระบบตอนตรวจ
 - 2026-12-21: หลังรีเซ็ตตามคำสั่งเจ้าของ → companies 1 · users 1 (`admin@mbsuite.app`) · invoices 0 · journal 0 · module shops/users 0
@@ -31,9 +31,11 @@
 
 ## CORE-21-06 (session หลุด) — สรุปสาเหตุ
 - JWT อายุ **1 วัน** (`setExpirationTime("1d")`, `SESSION_MAX_AGE=86400`) ไม่มี sliding renewal
-- `NEXTAUTH_SECRET` ถูก **rotate วันนี้** → token เดิมทั้งหมดใช้ไม่ได้พร้อมกัน (ทำให้ดูเหมือนหลุดบ่อย)
-- logout ลบแค่ cookie (ไม่มี server-side revoke)
-- ไม่พบ logic ที่ทำให้ cookie หลุดกลางคันในโค้ด auth/proxy; ถ้าหลุดก่อน 1 วันหลังล็อกอินใหม่ ให้ถือเป็นบั๊กแยกและเก็บเวลา/หน้าเกิดเหตุ
+- **วัดจริง 2026-12-23:** cookie `session-token` ของ Core → `iat=now`, `exp=iat+86400` (เหลือ 23.99 ชม.ทันทีหลังล็อกอิน) และ **exp ไม่เปลี่ยนหลังเปิดหลายหน้า** = ไม่ต่ออายุตามการใช้งาน
+- `NEXTAUTH_SECRET` ถูก **rotate 2026-12-21** → token เดิมทั้งหมดใช้ไม่ได้พร้อมกัน (ทำให้ดูเหมือนหลุดบ่อย)
+- logout ลบแค่ cookie (ไม่มี server-side revoke) — โค้ด logout อยู่ใน `components/Sidebar.tsx` ไม่มี endpoint ฝั่ง server
+- ตรวจใน browser context เดียวหลังล็อกอินใหม่: ใช้งานต่อเนื่องได้ ไม่พบการหลุดภายในไม่กี่นาทีซ้ำ (401 ที่เจอก่อนหน้าเกิดใน context ที่ไม่มี token ที่ยังไม่หมดอายุ)
+- ถ้ามีหลักฐานหลุดก่อน 24 ชม.หลังล็อกอินใหม่ ให้เก็บเวลา/หน้า/เครื่องเกิดเหตุแล้วแจ้งเป็นบั๊กแยก
 
 ## อัปเดตโดย DEV (2026-12-21)
 - หน้า `/terms` `/privacy` `/legal` `/help` เปิดสาธารณะแล้ว (เดิม 307 ไป login) · sidebar มุมล่างมี 3 ลิงก์
