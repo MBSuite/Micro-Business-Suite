@@ -21,9 +21,22 @@ type Contact = {
   phone?: string;
 };
 
+type QuotationDraft = {
+  items: { id: number; desc: string; qty: number; price: number }[];
+  selectedContact: string;
+  notes: string;
+  includeVat: boolean;
+  isRecurring: boolean;
+  recurringInterval: string;
+};
+
+const DRAFT_KEY = "core:quotations:new";
+
 import { createQuotation, getCompanySettings, getNextQuotationNumber } from "@/app/actions";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 import {
   calculateVatExclusive,
   resolveTaxProfile,
@@ -46,6 +59,20 @@ export default function NewQuotationPage() {
   const [taxProfile, setTaxProfile] = useState<ResolvedTaxProfile>(() => resolveTaxProfile(null));
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurringInterval, setRecurringInterval] = useState("monthly");
+
+  // Autosave draft กันงานหายเมื่อ session หมดอายุ (แยกตาม user, หมดอายุ 7 วัน)
+  const { restored, reset } = useFormDraft<QuotationDraft>(
+    DRAFT_KEY,
+    { items, selectedContact, notes, includeVat, isRecurring, recurringInterval },
+    (draft) => {
+      if (Array.isArray(draft.items) && draft.items.length) setItems(draft.items);
+      if (typeof draft.selectedContact === "string") setSelectedContact(draft.selectedContact);
+      if (typeof draft.notes === "string") setNotes(draft.notes);
+      if (typeof draft.includeVat === "boolean") setIncludeVat(draft.includeVat);
+      if (typeof draft.isRecurring === "boolean") setIsRecurring(draft.isRecurring);
+      if (typeof draft.recurringInterval === "string") setRecurringInterval(draft.recurringInterval);
+    },
+  );
 
   const thaiMonths = [
     "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -175,6 +202,7 @@ export default function NewQuotationPage() {
 
     setIsSaving(false);
     if (res.success) {
+      clearDraft(DRAFT_KEY);
       showToast("บันทึกใบเสนอราคาสำเร็จ!", "success");
       router.push(`/quotations/${res.id}/preview`);
       router.refresh();
@@ -191,6 +219,7 @@ export default function NewQuotationPage() {
   return (
     <main className="p-6 md:p-8 min-h-screen bg-[#f4f6f9]">
       <div className="max-w-6xl mx-auto">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>

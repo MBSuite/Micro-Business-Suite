@@ -23,6 +23,8 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { createPaymentVoucher, getNextReferenceNo } from "@/app/actions";
 import GoogleDrivePicker from "@/components/GoogleDrivePicker";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 
 const PAYMENT_METHODS = [
   { id: 'Cash', label: 'เงินสด', icon: DollarSign, color: 'text-emerald-600', bg: 'bg-emerald-50' },
@@ -49,6 +51,17 @@ export default function NewVoucherClient() {
   const [paymentMethod, setPaymentMethod] = useState("Bank Transfer");
   const [receiptUrl, setReceiptUrl] = useState("");
   const [receiptFileName, setReceiptFileName] = useState("");
+
+  // Autosave draft กันงานหายเมื่อ session หมดอายุ
+  const { restored, reset } = useFormDraft(
+    "core:vouchers:new",
+    { voucherNo, payeeName, issueDate, amount, whtRate, paymentMethod, receiptUrl, receiptFileName },
+    (draft) => {
+      setVoucherNo(draft.voucherNo); setPayeeName(draft.payeeName); setIssueDate(draft.issueDate);
+      setAmount(draft.amount); setWhtRate(draft.whtRate); setPaymentMethod(draft.paymentMethod);
+      setReceiptUrl(draft.receiptUrl); setReceiptFileName(draft.receiptFileName);
+    },
+  );
 
   // Calculate WHT
   const amountNum = Number(amount) || 0;
@@ -94,6 +107,7 @@ export default function NewVoucherClient() {
       if (!result.success) throw new Error(result.error);
       
       router.push("/vouchers");
+      clearDraft("core:vouchers:new");
       router.refresh();
 
     } catch (error: any) {
@@ -105,6 +119,7 @@ export default function NewVoucherClient() {
   return (
     <main className="p-6 md:p-10 min-h-screen bg-[#fcfdff]">
       <div className="max-w-5xl mx-auto">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         <form onSubmit={handleSubmit} className="space-y-8">
           
           {/* Header */}

@@ -3,6 +3,8 @@
 // Force recompile 1
 
 import { useEffect, useState } from "react";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 import Link from "next/link";
 import { 
   ArrowLeft, 
@@ -65,6 +67,18 @@ export default function NewProductPage() {
   const [markupRate, setMarkupRate] = useState(0);
   const [quantity, setQuantity] = useState(0);
 
+  // Autosave draft กันงานหายเมื่อ session หมดอายุ
+  const { restored, reset } = useFormDraft(
+    "core:inventory:new",
+    { sku, type, category, name, source, location, notes, price, supplierCost, markupRate, quantity },
+    (draft) => {
+      setSku(draft.sku); setType(draft.type); setCategory(draft.category); setName(draft.name);
+      setSource(draft.source); setLocation(draft.location); setNotes(draft.notes);
+      setPrice(draft.price); setSupplierCost(draft.supplierCost); setMarkupRate(draft.markupRate);
+      setQuantity(draft.quantity);
+    },
+  );
+
   // Markup Calculator Functions
   const calculatePriceFromCost = (cost: number, markup: number) => {
     return cost * (1 + markup);
@@ -126,6 +140,7 @@ export default function NewProductPage() {
     });
     setLoading(false);
     if (res.success) {
+      clearDraft("core:inventory:new");
       alert("เพิ่มสินค้าใหม่เข้าคลังเรียบร้อยแล้ว");
       router.push("/inventory");
       router.refresh();
@@ -137,6 +152,7 @@ export default function NewProductPage() {
   return (
     <main className="p-6 md:p-8 min-h-screen bg-[#f4f6f9]">
       <div className="max-w-6xl mx-auto">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         <form onSubmit={handleSubmit}>
           {/* Breadcrumb Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">

@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { createJournalEntry, getAccounts, getNextReferenceNo } from "@/app/actions";
 import GoogleDrivePicker from "@/components/GoogleDrivePicker";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 
 const JOURNAL_BOOKS = [
   { id: 'sales', label: 'สมุดรายวันขาย (Sales)', icon: ShoppingCart, color: 'text-violet-600', bg: 'bg-violet-50' },
@@ -37,6 +39,17 @@ export default function NewJournalClient() {
     { id: 1, account_name: "", type: "debit", amount: "" },
     { id: 2, account_name: "", type: "credit", amount: "" }
   ]);
+
+  // Autosave draft กันงานหายเมื่อ session หมดอายุ
+  const { restored, reset } = useFormDraft(
+    "core:journals:new",
+    { journalType, entryDate, referenceNo, description, receiptUrl, receiptFileName, lines },
+    (draft) => {
+      setJournalType(draft.journalType); setEntryDate(draft.entryDate); setReferenceNo(draft.referenceNo);
+      setDescription(draft.description); setReceiptUrl(draft.receiptUrl); setReceiptFileName(draft.receiptFileName);
+      if (Array.isArray(draft.lines) && draft.lines.length) setLines(draft.lines);
+    },
+  );
 
   const fetchSuggestions = async (search: string, lineId: number) => {
     setActiveSearchLine(lineId);
@@ -125,6 +138,7 @@ export default function NewJournalClient() {
       }
       
       router.push(`/journals?type=${journalType}`);
+      clearDraft("core:journals:new");
       router.refresh();
 
     } catch (error: any) {
@@ -138,6 +152,7 @@ export default function NewJournalClient() {
   return (
     <main className="p-6 md:p-10 min-h-screen bg-[#f8fafc]">
       <div className="max-w-7xl mx-auto">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         <form onSubmit={handleSubmit} className="space-y-8">
           
           {/* Header Dashboard Style */}

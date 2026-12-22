@@ -2,6 +2,8 @@
 "use client";
 
 import { useState, useEffect, useSyncExternalStore } from "react";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -66,6 +68,13 @@ export default function NewPaymentPage() {
     isVatRegistered: true,
     isService: true
   });
+  // Autosave draft (ไม่ใช้เมื่อเปิดมาจากใบแจ้งหนี้ เพื่อไม่ทับข้อมูลที่ส่งมา)
+  const { restored, reset } = useFormDraft<typeof formData>(
+    "core:payments:new",
+    formData,
+    (draft) => setFormData((prev) => ({ ...prev, ...draft })),
+    !invoiceId && !preFilledAmount,
+  );
   // อัตรา VAT/การจดทะเบียนมาจากโปรไฟล์บริษัท (ไม่ hardcode 7%) — TAX-004
   const [taxProfile, setTaxProfile] = useState<ResolvedTaxProfile>(() => resolveTaxProfile(null));
 
@@ -130,6 +139,7 @@ export default function NewPaymentPage() {
       if (newPaymentId) {
         setLastPaymentId(newPaymentId);
       }
+      clearDraft("core:payments:new");
       setStatus({ type: 'success', message: 'บันทึกสำเร็จแล้วครับพี่! ระบบจัดการภาษีและสมุดรายวันให้เรียบร้อยแล้ว' });
     } catch (err) {
       setStatus({ type: 'error', message: err instanceof Error ? err.message : String(err) });
@@ -141,6 +151,7 @@ export default function NewPaymentPage() {
   return (
     <main className="p-6 md:p-8 min-h-screen bg-[#f4f6f9]">
       <div className="max-w-4xl mx-auto">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         <div className="flex justify-between items-center mb-8">
           <div className="flex items-center gap-4">
             <Link href="/payments" className="bg-white p-2 rounded-xl border border-gray-200 shadow-sm"><ArrowLeft size={20} /></Link>

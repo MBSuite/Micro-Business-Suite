@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, Calendar, CheckCircle2, Hash, Loader2, Plus, Save, ShoppingBag, Trash2, User } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useFormDraft, clearDraft } from "@/hooks/useFormDraft";
+import DraftRestoreNotice from "@/components/DraftRestoreNotice";
 import {
   createContact,
   createInvoice,
@@ -91,6 +93,13 @@ export default function NewInvoicePage() {
     vatRate: resolveTaxProfile(null).vat.ratePercent,
     isVatRegistered: true,
   });
+
+  // Autosave draft กันงานหายเมื่อ session หมดอายุ
+  const { restored, reset } = useFormDraft<typeof invoiceData>(
+    "core:invoices:new",
+    invoiceData,
+    (draft) => setInvoiceData((prev) => ({ ...prev, ...draft })),
+  );
 
   const loadFxRate = async () => {
     setFx((prev) => ({ ...prev, loading: true }));
@@ -345,6 +354,7 @@ export default function NewInvoicePage() {
 
       if (!res.success) throw new Error(res.error);
 
+      clearDraft("core:invoices:new");
       setStatus({ type: "success", message: "Invoice created successfully." });
       setTimeout(() => router.push("/invoices"), 1500);
     } catch (error: any) {
@@ -357,6 +367,7 @@ export default function NewInvoicePage() {
   return (
     <main className="min-h-screen bg-[#f4f6f9] p-6 md:p-8">
       <div className="mx-auto max-w-7xl space-y-8">
+        <DraftRestoreNotice restored={restored} onReset={() => { reset(); window.location.reload(); }} />
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-4">
             <Link href="/invoices" className="rounded-xl border border-gray-200 bg-white p-2.5 text-gray-400 shadow-sm transition-all hover:border-blue-200 hover:text-blue-500">
