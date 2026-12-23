@@ -1,6 +1,7 @@
 # แผนกำหนดราคา MBSuite — subscription launch (2026-11-21)
 
 > สถานะ: **ข้อเสนอสำหรับตัดสินใจ** ยังไม่ได้ใช้เรียกเก็บลูกค้าจริง
+> **2026-12-23:** ราคาสาธารณะล่าสุดยึดเว็บ MBSuite.Dev (`https://mbsuite.vercel.app/`) = Core 490 · Retail 390 · Rental 290 · Pharmacy 390 · Hotel 690 · F&B 490 · Service 290 · bundle 2,390/เดือน — เอกสารนี้เป็น **ราคา license ภายใน Core/MBA** (tier 299/699/1499) ซึ่งยังไม่ align กับเว็บ
 > แหล่งข้อมูล: `lib/license-packages.ts` (tier/limit จริงในโค้ด), `docs/COMPETITOR-COMPARISON-MBS.md`,
 > `docs/COMPETITOR-ANALYSIS-FLOWACCOUNT.md`, `docs/CAPABILITY_AUDIT.md`, `docs/LICENSE_STANDARD.md`
 > ตรวจล่าสุด 2026-11-21 — ราคาคู่แข่งควร re-check อีกครั้งก่อนโฆษณาสาธารณะ
