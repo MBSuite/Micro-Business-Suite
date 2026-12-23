@@ -12,7 +12,7 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'companies_business_type_check') THEN
     ALTER TABLE companies ADD CONSTRAINT companies_business_type_check
-      CHECK (business_type IN ('general','retail','fnb','pharmacy','service'));
+      CHECK (business_type IN ('general','retail','fnb','pharmacy','service','rental','hotel'));
   END IF;
 END $$;
 

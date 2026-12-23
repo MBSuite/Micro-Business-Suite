@@ -131,6 +131,12 @@ export async function registerUser(formData: FormData) {
       stack: (error as Record<string, unknown>)?.stack,
       code: (error as Record<string, unknown>)?.code
     });
+    // Do not leak raw DB errors to the UI. Known case: business_type not yet
+    // allowed by companies_business_type_check (see migration 2026-12-23).
+    const pgCode = (error as Record<string, unknown>)?.code;
+    if (pgCode === "23514" && err.message.includes("companies_business_type_check")) {
+      return { error: "ประเภทธุรกิจนี้ยังไม่พร้อมใช้งานในระบบ กรุณาเลือกประเภทธุรกิจอื่นหรือติดต่อผู้ดูแล" };
+    }
     return { error: `เกิดข้อผิดพลาด: ${err.message || "กรุณาลองใหม่อีกครั้ง"}` };
   } finally {
     client.release();
