@@ -19,4 +19,4 @@ This folder has been cleaned up to prevent confusion between legacy (Era 1) and 
 4. **DO NOT** commit unredacted credentials or printed password logs.
 
 ---
-*Cleaned and Managed by Antigravity AI - April 2026*
+*Cleaned and maintained by the MBSuite developer team — last reviewed 2026-12-23*

@@ -80,5 +80,5 @@ Still require explicit owner approval every time: Production database migrations
 
 ## Deployed URLs
 
-- **Micro-Business-Suite** (`/home/neon13/workspace/services/next/00-MAIN-WEB/Micro-Business-Suite`) = https://micro-business-suite.vercel.app/ — โปรแกรม (production app)
-- **MBSuite.Dev** (`/home/neon13/workspace/services/next/00-MAIN-WEB/MBSuite.Dev`) = https://mb-suite-dev-pi.vercel.app/ — เอกสาร + เนื้อหา + โบชัว + โปรโมชั่น
+- **Micro-Business-Suite** (`/home/neon13/workspaces/employee1/MBSuite/00-PRODUCTS/Micro-Business-Suite`) = https://micro-business-suite.vercel.app/ — โปรแกรม (production app)
+- **MBSuite.Dev** (`/home/neon13/workspaces/employee1/MBSuite/00-PRODUCTS/MBSuite.Dev`) = https://mb-suite-dev-pi.vercel.app/ — เอกสาร + เนื้อหา + โบชัว + โปรโมชั่น
