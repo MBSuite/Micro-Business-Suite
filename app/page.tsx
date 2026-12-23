@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = 'force-dynamic';
 
-import { auth, getUserCompanyId } from "@/lib/auth";
+import { auth, getUserCompanyId, CompanyMappingError } from "@/lib/auth";
 import WaitingRoom from "@/components/WaitingRoom";
 import LandingPage from "@/components/LandingPage";
 
@@ -130,7 +130,36 @@ export default async function Dashboard() {
   }
 
   const user = session?.user as any;
-  const companyId = await getUserCompanyId(user.id);
+
+  let companyId: number;
+  try {
+    companyId = await getUserCompanyId(user.id);
+  } catch (error) {
+    if (error instanceof CompanyMappingError) {
+      return (
+        <main className="min-h-screen bg-[#f8fafc] p-6 md:p-10">
+          <div className="mx-auto max-w-2xl rounded-[2rem] border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
+            <h1 className="text-2xl font-black tracking-tight">บัญชีนี้ยังไม่ผูกกับบริษัท</h1>
+            <p className="mt-3 text-sm font-medium leading-6">
+              ระบบล็อกอินสำเร็จแล้ว แต่ไม่พบบริษัท (company) ที่ผูกกับบัญชีนี้ จึงเปิดแดชบอร์ดไม่ได้ชั่วคราว
+            </p>
+            <p className="mt-2 text-sm text-amber-800">
+              กรุณาติดต่อผู้ดูแลระบบให้ตรวจสอบการผูกบริษัทของบัญชี หรือลองเข้าเมนูอื่นที่ไม่ต้องใช้ข้อมูลบริษัท
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/help" className="inline-flex h-11 items-center rounded-xl bg-amber-700 px-5 text-sm font-bold text-white hover:bg-amber-800">
+                ไปหน้าช่วยเหลือ
+              </Link>
+              <Link href="/login" className="inline-flex h-11 items-center rounded-xl border border-amber-300 bg-white px-5 text-sm font-bold text-amber-900 hover:bg-amber-100">
+                กลับหน้าเข้าสู่ระบบ
+              </Link>
+            </div>
+          </div>
+        </main>
+      );
+    }
+    throw error;
+  }
 
   const userStatusRes = await query("SELECT status, name, email FROM users WHERE id = $1", [user?.id]);
   const currentUser = userStatusRes.rows[0];

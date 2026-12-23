@@ -2,7 +2,7 @@
 import { query } from "@/lib/db";
 import SettingsClient from "@/components/SettingsClient";
 import TwoFactorSettings from "@/components/TwoFactorSettings";
-import { auth, getUserCompanyId } from "@/lib/auth";
+import { auth, getUserCompanyId, CompanyMappingError } from "@/lib/auth";
 import { isAdmin } from "@/lib/permissions";
 import Link from "next/link";
 
@@ -10,13 +10,19 @@ export const dynamic = 'force-dynamic';
 
 type SettingsAccess =
   | { ok: true; company: any }
-  | { ok: false; reason: "unauthenticated" | "forbidden" };
+  | { ok: false; reason: "unauthenticated" | "forbidden" | "no_company" };
 
 async function getCompanyData(): Promise<SettingsAccess> {
   const session = await auth();
   if (!session?.user?.id) return { ok: false, reason: "unauthenticated" };
   if (!(await isAdmin(session.user.id))) return { ok: false, reason: "forbidden" };
-  const companyId = await getUserCompanyId(session.user.id);
+  let companyId: number;
+  try {
+    companyId = await getUserCompanyId(session.user.id);
+  } catch (error) {
+    if (error instanceof CompanyMappingError) return { ok: false, reason: "no_company" };
+    throw error;
+  }
   const res = await query(
     `SELECT id, name, tax_id, phone, email, address, bank_name,
             bank_account_name, bank_account_number, bank_branch,
@@ -36,13 +42,23 @@ async function getCompanyData(): Promise<SettingsAccess> {
 export default async function SettingsPage() {
   const access = await getCompanyData();
   if (!access.ok) {
+    const isNoCompany = access.reason === "no_company";
     return (
       <main className="min-h-screen bg-[#f4f6f9] p-6 md:p-8">
         <div className="mx-auto max-w-3xl rounded border border-amber-200 bg-amber-50 p-8 text-amber-900 shadow-sm">
-          <h1 className="text-xl font-bold">ไม่มีสิทธิ์เข้าถึงหน้าตั้งค่า</h1>
-          <p className="mt-2 text-sm">หน้านี้สงวนสำหรับผู้ดูแลระบบ (Admin) เท่านั้น</p>
-          <Link href={access.reason === "unauthenticated" ? "/login" : "/"} className="mt-4 inline-block rounded bg-amber-700 px-4 py-2 text-sm font-semibold text-white">
-            {access.reason === "unauthenticated" ? "ไปหน้าเข้าสู่ระบบ" : "กลับหน้าหลัก"}
+          <h1 className="text-xl font-bold">
+            {isNoCompany ? "บัญชีนี้ยังไม่ผูกกับบริษัท" : "ไม่มีสิทธิ์เข้าถึงหน้าตั้งค่า"}
+          </h1>
+          <p className="mt-2 text-sm">
+            {isNoCompany
+              ? "ระบบล็อกอินสำเร็จแล้ว แต่ไม่พบบริษัท (company) ที่ผูกกับบัญชีนี้ จึงเปิดหน้าตั้งค่าไม่ได้ กรุณาติดต่อผู้ดูแลระบบให้ตรวจสอบการผูกบริษัทของบัญชี"
+              : "หน้านี้สงวนสำหรับผู้ดูแลระบบ (Admin) เท่านั้น"}
+          </p>
+          <Link
+            href={access.reason === "unauthenticated" ? "/login" : isNoCompany ? "/help" : "/"}
+            className="mt-4 inline-block rounded bg-amber-700 px-4 py-2 text-sm font-semibold text-white"
+          >
+            {access.reason === "unauthenticated" ? "ไปหน้าเข้าสู่ระบบ" : isNoCompany ? "ไปหน้าช่วยเหลือ" : "กลับหน้าหลัก"}
           </Link>
         </div>
       </main>
