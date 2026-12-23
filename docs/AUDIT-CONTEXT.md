@@ -33,7 +33,7 @@
 - JWT อายุ **1 วัน** (`setExpirationTime("1d")`, `SESSION_MAX_AGE=86400`) ไม่มี sliding renewal
 - **วัดจริง 2026-12-23:** cookie `session-token` ของ Core → `iat=now`, `exp=iat+86400` (เหลือ 23.99 ชม.ทันทีหลังล็อกอิน) และ **exp ไม่เปลี่ยนหลังเปิดหลายหน้า** = ไม่ต่ออายุตามการใช้งาน
 - `NEXTAUTH_SECRET` ถูก **rotate 2026-12-21** → token เดิมทั้งหมดใช้ไม่ได้พร้อมกัน (ทำให้ดูเหมือนหลุดบ่อย)
-- logout ลบแค่ cookie (ไม่มี server-side revoke) — โค้ด logout อยู่ใน `components/Sidebar.tsx` ไม่มี endpoint ฝั่ง server
+- logout เรียก `POST /api/logout` (มี endpoint ฝั่ง server จริงใน `app/api/logout/route.ts`) แต่ endpoint ลบแค่ cookie — ไม่มี server-side token revoke
 - ตรวจใน browser context เดียวหลังล็อกอินใหม่: ใช้งานต่อเนื่องได้ ไม่พบการหลุดภายในไม่กี่นาทีซ้ำ (401 ที่เจอก่อนหน้าเกิดใน context ที่ไม่มี token ที่ยังไม่หมดอายุ)
 - ถ้ามีหลักฐานหลุดก่อน 24 ชม.หลังล็อกอินใหม่ ให้เก็บเวลา/หน้า/เครื่องเกิดเหตุแล้วแจ้งเป็นบั๊กแยก
 
@@ -53,7 +53,7 @@
 |---|---|
 | `/terms` `/privacy` `/legal` เปิดได้โดยไม่ต้องล็อกอิน | ✅ ยืนยัน (ตอนทดสอบเป็นสถานะไม่ได้ล็อกอิน) |
 | Sidebar มี Terms/Privacy/Help | ✅ |
-| `/help` มีฟอร์มส่งข้อความ support | ❌ ไม่พบ (ทั้งล็อกอิน/ไม่ล็อกอิน) มีแค่ mailto + FAQ |
+| `/help` มีฟอร์มส่งข้อความ support | ✅ **พบ (2026-12-23 เปิดหน้า `/help` ขณะล็อกอิน: มี `<form>`)** · TESTER ส่งจริงได้ **SUP-00005** · Dev ยืนยันบน deployed **SUP-00004** |
 | `/inventory` แสดงแถวสินค้า + ลิงก์ edit | ⚠️ มีตารางแต่ไม่มีแถวสินค้าและไม่มีลิงก์ edit (production ว่าง) |
 | `/inventory/edit/2` | ⛔ 404 บน production |
 | `/admin/groups` `/admin/members` `/payments/edit/1` `/payments/print/1` `/invoices/edit/19` | ✅ ผ่านในรอบรีเทสต์ก่อนหน้า (2026-12-21) ยังไม่ regress ในงานนี้ |
@@ -61,7 +61,7 @@
 **สรุป:** Dev แก้และยืนยันได้จริงเกือบทั้งหมด ยกเว้น `/help` support form ที่ยังไม่ปรากฏบน deployed และ CORE-21-04 ที่ยืนยันได้เฉพาะ DB ทดสอบ ไม่ใช่ production
 
 ## ยังไม่ได้ตรวจ (ห้ามสรุปว่าผ่าน)
-Contrast วัดค่าจริง · screen reader · Core Web Vitals จากผู้ใช้จริง · zoom 200% · Safari/Edge/Firefox · modal/ฟอร์มทุกตัว · role อื่น (staff หลายบทบาท)
+Contrast ~~วัดค่าจริง~~ (วัดจริงแล้ว 2026-12-23 — ดูด้านล่าง) · screen reader · Core Web Vitals จากผู้ใช้จริง · zoom 200% · Safari/Edge/Firefox · modal/ฟอร์มทุกตัว · role อื่น (staff หลายบทบาท)
 
 ## ผลตัดสิน UX/UI
 **ผ่านมีเงื่อนไข** (E เฉลี่ย 3.0) — เหลืองานหน้า detail และความเร็ว
@@ -70,3 +70,8 @@ Contrast วัดค่าจริง · screen reader · Core Web Vitals จ�
 - `01-DOCS/sitemap/Core/Core-SITEMAP.md` (Site Map ละเอียด + findings + รีเทสต์ทุกรอบ)
 - `01-DOCS/sitemap/Core/Core-UX-ACCEPTANCE-2026-12-21.md` (ตรวจรับตาม checklist)
 - `01-DOCS/sitemap/Core/screenshots/`, `screenshots-retest*/`, `screenshots-responsive/`
+
+## วัด Contrast จริง 2026-12-23 (deployed, canvas-normalized computed color)
+- หน้าแรก `/`: **19 คู่** ต่ำกว่า AA · `/help`: **8 คู่** · `/inventory`: **17 คู่**
+- ตัวอย่างที่เจอทุกหน้า: ป้ายหมวด sidebar (`SALES`, `OPERATIONS`, `MASTER DATA`, `REPORTS`, `ADMIN`) 12px สี `lab(48.0876 ...)` = **3.75:1** (ต้อง ≥4.5:1)
+- ผลนี้ทำให้ข้อ "ยังไม่ได้ตรวจ contrast" ด้านบนปิดลง และเป็น finding ใหม่ที่ต้องแก้ (S2 ตาม WCAG 1.4.3)
