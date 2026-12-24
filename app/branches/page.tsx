@@ -29,6 +29,7 @@ export default function BranchesPage() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(json.error || "เพิ่มสาขาไม่สำเร็จ");
+        await load();
         return;
       }
       setForm({ code: "", name: "", address: "", phone: "", is_main: false, is_active: true });
