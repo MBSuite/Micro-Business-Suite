@@ -35,6 +35,25 @@
 | N9 | Production ต้องมี `LICENSE_SALT` / `SESSION_SECRET ≥ 32` หรือ fail fast — ห้าม fallback/hardcode |
 | N10 | AI ทำได้แค่ local commit — **ห้าม push / deploy / login Vercel / แก้ prod DB** |
 
+### 1.1 นิยามคำศัพท์บังคับ (Canonical Terms) — กันสับสน
+
+| คำ | ความหมาย | เจ้าของ |
+|---|---|---|
+| `license_key` | License ที่ออก/ต่ออายุ/ระงับสำหรับบริษัท/ลูกข่าย | **MBA เท่านั้น** (CORE ห้ามออก/ต่อ/ระงับ/เซ็น) |
+| `link_code` / Shop Affiliation Key | คีย์เชื่อมโยง one-time สำหรับผูกโมดูลร้านค้าลูกข่ายเข้ากับ Core company | **CORE ออกได้** (เพื่อ affiliation เท่านั้น) — **ไม่ใช่ license** |
+| `shop_code` | รหัสร้านจากโมดูล (`mbs_*_shops.code` ตามนโยบาย) | โมดูลต้นทาง/ข้อมูลร้าน |
+| `company_id` (`companies.id`) | รหัสบริษัท/tenant ภายใน Core DB | Core data model |
+
+**ข้อบังคับ:** ห้ามใช้คำว่า "license key" แทน link code และห้ามใช้ `company_id` ปนกับ `shop_code`.
+
+### 1.2 ขอบเขต CORE (อัปเดตตามนโยบาย CORE v1.0 / Phase A เอกสาร)
+
+- CORE รับผิดชอบเฉพาะร้านค้า/แฟรนไชส์/บริษัทในเครือที่สมัครเข้าร่วมเครือภายใต้ CORE (ไม่ยุ่งร้าน Standalone ที่ไม่ได้อยู่ภายใต้ CORE)
+- CORE ออก `link_code` (Shop Affiliation Key) เพื่อผูกเชื่อมโยงโมดูลลูกข่ายเข้ากับเครือ CORE; **ไม่ใช่การออก license**
+- CORE ทำได้เฉพาะ **verify/consume** `license_key` ที่ MBA ออก; ห้ามออก/ต่อ/ระงับ/เซ็น license
+- ฐานข้อมูลกลาง (Online Neon / Offline Docker) และงาน sync ทั้งหมดเป็นความรับผิดชอบของ **MBA** (Single Point of Contact)
+- เป้าหมาย Phase B (ยังไม่ลงมือ): CORE อ่านข้อมูลลูกข่ายแบบ Read-Only DB Role + View/RLS ที่ MBA เตรียมให้ เฉพาะรหัสร้านที่ผูกคีย์กับ CORE เท่านั้น; **ยังไม่เปลี่ยน connection ปัจจุบันจนกว่าจะออกแบบร่วมกับ MBA และได้รับอนุมัติ**
+
 ---
 
 ## 2. รูปแบบ Key (ห้ามเปลี่ยน)

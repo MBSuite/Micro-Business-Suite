@@ -21,11 +21,19 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## License authority (บังคับ)
 
 - **MBA (Micro-Business-Admin) คือแหล่งความจริงเดียว / ผู้ยืนยัน license.**
-- **MBS (รวม Core) ห้ามออก license เอง** และ **ห้ามต่ออายุ license เอง**; การออก/ต่ออายุ license ต้องทำโดย MBA เท่านั้น
+- **MBS (รวม Core) ห้ามออก license เอง** และ **ห้ามต่ออายุ/ระงับ license เอง**; การออก/ต่ออายุ/ระงับ license ต้องทำโดย MBA เท่านั้น
 - **MBS จะไม่สามารถออก license อีกต่อไป:** ปิด UI, ปิด endpoint, ห้ามเซ็น key, ห้าม auto-issue
 - **Core ไม่มีสิทธิ์ออก license อีกต่อไป:** ปิด UI, ปิด endpoint, ห้ามเซ็น key, ห้าม auto-issue — ห้ามเพิ่ม, เปิดกลับ, หรือคงพฤติกรรมออก/ต่ออายุ/auto-issue license ใน Core ทุกกรณี
-- Core ทำได้เฉพาะการตรวจสอบ/consume license ที่ MBA ออกให้เท่านั้น; ห้ามขยาย Core ไปเป็นระบบออก license หรือคัดลอก license logic จาก MBA
+- Core ทำได้เฉพาะการตรวจสอบ/consume `license_key` ที่ MBA ออกให้เท่านั้น; ห้ามขยาย Core ไปเป็นระบบออก license หรือคัดลอก license logic จาก MBA
 - งานที่แตะ flow license ต้องรักษาขอบเขตนี้และบันทึกการตัดสินใจใน `docs/DECISIONS.md`
+
+## CORE Policy v1.0 (Phase A — เอกสารเท่านั้น, ยังไม่แก้โค้ด/DB/Migration)
+
+- **Canonical terms:** `license_key` = MBA ออก/ต่อ/ระงับเท่านั้น (Core verify/consume only). `link_code` / Shop Affiliation Key = CORE ออกเพื่อผูกเชื่อมโยงรหัสร้านลูกข่ายเข้ากับเครือ CORE (**ไม่ใช่ license**). `shop_code` = รหัสร้านจากโมดูล (`mbs_*_shops.code` ตามนโยบาย; implementation ปัจจุบันยังรับ R+6 และ legacy numeric company id บางจุด). `company_id` (`companies.id`) = รหัสบริษัทภายใน Core. **ห้ามใช้ `company_id` ปนกับ `shop_code`.**
+- **ขอบเขต CORE:** รับผิดชอบเฉพาะร้าน/แฟรนไชส์/บริษัทในเครือที่สมัครภายใต้ CORE (ไม่ยุ่งร้าน Standalone ที่ไม่ได้อยู่ภายใต้ CORE). ออก/จัดการ link code เพื่อ affiliation เท่านั้น.
+- **DB กลาง/Sync:** ฐานข้อมูลกลาง (Online Neon / Offline Docker) และงาน sync ทั้งหมดเป็นความรับผิดชอบของ **MBA** (Single Point of Contact). Core ไม่ดูแล DB กลางและไม่ทำ sync.
+- **เป้าหมาย Phase B (ยังไม่ลงมือ):** แยกสิทธิ์อ่านข้อมูลลูกข่ายไปใช้ Read-Only DB Role + View/RLS ที่ MBA เตรียมให้ เฉพาะรหัสร้านที่ผูกคีย์กับ CORE เท่านั้น. **ยังไม่เปลี่ยน connection ปัจจุบันจนกว่าจะออกแบบร่วมกับ MBA และได้รับอนุมัติ.**
+- **Inventory:** `docs/CORE-POLICY-INVENTORY-2026-12-25.md` (แยก endpoint/UI: ตรวจ/แสดง license, ผูกลูกข่าย/ออก link code, legacy ที่รอปิด).
 
 ## Owner-designated sample companies
 

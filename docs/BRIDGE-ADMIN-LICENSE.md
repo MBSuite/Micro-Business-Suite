@@ -3,12 +3,15 @@
 > **อัปเดต 2026-12-10 (TASK-CORE-001):** license authority ย้ายไป **Micro-Business-Admin (MBA)** ทั้งหมดตาม `LICENSE_STANDARD.md` N1 (นโยบาย 2026-11-25)
 > — endpoint นี้เหลือ `VERIFY` อย่างเดียว; `ISSUE`/`RENEW`/`REVOKE` ตอบ `410` + `code: LICENSE_AUTHORITY_MBA`
 > บันทึกเดิมของ flow ISSUE/RENEW/REVOKE (E2E 2026-11-21) เก็บไว้ด้านล่างเพื่ออ้างอิง แต่ **ไม่ใช่พฤติกรรมปัจจุบัน**
+>
+> **Phase A (2026-12-25, docs alignment):** เอกสารนี้เกี่ยวกับ `license_key` (MBA authority) เท่านั้น — **ไม่ใช่** `link_code` / Shop Affiliation Key (CORE ออกเพื่อผูกลูกข่าย). ดูคำศัพท์กลางและ inventory ที่ `CORE-POLICY-INVENTORY-2026-12-25.md`
 
 ## 1. สถานะปัจจุบัน
 
 - logic verify อยู่ที่ Core (`lib/license.ts` — verify-only, ไม่มี `createLicenseKey` แล้ว)
 - endpoint: `POST /api/bridge/admin-license` (ไฟล์ `app/api/bridge/admin-license/route.ts`)
-- รองรับ `VERIFY` เท่านั้น — ตรวจ key `MBS.<payload>.<hmac>` ด้วย `LICENSE_SALT` ของ Core
+- รองรับ `VERIFY` เท่านั้น — ตรวจ key `MBS.<payload>.<hmac>` (v1) หรือ `MBS2.<payload>.<sig>` (v2) ด้วย material ที่ Core มีสิทธิ์ใช้ตรวจเท่านั้น
+- Core ทำได้เฉพาะ **verify/consume** `license_key` ที่ MBA ออก; ห้ามออก/ต่อ/ระงับ/เซ็น license
 
 ## 2. Authentication (fail closed — คงเดิม)
 
