@@ -11,6 +11,7 @@ export default function BranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [form, setForm] = useState({ code: "", name: "", address: "", phone: "", is_main: false, is_active: true });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const load = async () => {
     const res = await fetch("/api/branches");
@@ -22,10 +23,21 @@ export default function BranchesPage() {
   const create = async () => {
     if (!form.code || !form.name) return;
     setLoading(true);
-    await fetch("/api/branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
-    setForm({ code: "", name: "", address: "", phone: "", is_main: false, is_active: true });
-    await load();
-    setLoading(false);
+    setError("");
+    try {
+      const res = await fetch("/api/branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error || "เพิ่มสาขาไม่สำเร็จ");
+        return;
+      }
+      setForm({ code: "", name: "", address: "", phone: "", is_main: false, is_active: true });
+      await load();
+    } catch {
+      setError("เพิ่มสาขาไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -41,6 +53,7 @@ export default function BranchesPage() {
 
         <div className="bg-white rounded-2xl shadow border border-violet-50 p-6 space-y-4">
           <h2 className="font-bold text-slate-800">เพิ่มสาขา</h2>
+          {error && <p className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{error}</p>}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <input placeholder="รหัสสาขา *" value={form.code} onChange={(e)=>setForm({...form,code:e.target.value})} className="h-10 px-3 border border-violet-100 rounded-lg text-sm" />
             <input placeholder="ชื่อสาขา *" value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})} className="h-10 px-3 border border-violet-100 rounded-lg text-sm" />
