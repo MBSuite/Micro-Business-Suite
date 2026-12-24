@@ -41,10 +41,9 @@ export default function EditContactClient({ contact }: { contact: any }) {
       const res = await updateContact(String(contact.id), formData);
       if (res.success) {
         showToast("อัปเดตข้อมูลรายชื่อเรียบร้อยแล้ว", "success");
-        setTimeout(() => {
-          router.push("/contacts");
-          router.refresh();
-        }, 1500);
+        router.replace("/contacts");
+        router.refresh();
+        return;
       } else {
         showToast(res.error || "เกิดข้อผิดพลาดในการบันทึก", "error");
       }

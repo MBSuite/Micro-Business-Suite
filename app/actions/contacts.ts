@@ -74,3 +74,23 @@ export async function updateContact(id: string | number, data: any) {
     return { success: false, error: error.message };
   }
 }
+
+export async function deleteContact(id: string | number) {
+  try {
+    const ctx = await requireSession();
+    if ("error" in ctx) return { success: false, error: ctx.error };
+    const res = await query(
+      `DELETE FROM contacts WHERE id = $1 AND company_id = $2`,
+      [id, ctx.companyId]
+    );
+    if (res.rowCount === 0) return { success: false, error: "ไม่พบข้อมูลผู้ติดต่อนี้" };
+    revalidatePath("/contacts");
+    return { success: true };
+  } catch (error: any) {
+    const msg = String(error?.message || error);
+    if (msg.includes("foreign key") || msg.includes("violates")) {
+      return { success: false, error: "ลบไม่ได้เพราะมีข้อมูลอ้างอิงอยู่ (เช่น ใบเสนอราคา/ใบแจ้งหนี้)" };
+    }
+    return { success: false, error: msg };
+  }
+}

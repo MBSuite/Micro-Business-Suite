@@ -20,6 +20,7 @@ export default function PromotionsPage() {
   const [editing, setEditing] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const load = async () => {
     const res = await fetch("/api/promotions");
@@ -29,15 +30,17 @@ export default function PromotionsPage() {
   useEffect(() => { load(); }, []);
 
   const save = async () => {
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setNotice("");
     try {
       const url = editing ? `/api/promotions/${editing}` : "/api/promotions";
       const method = editing ? "PUT" : "POST";
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "บันทึกไม่สำเร็จ");
-      setForm(empty); setEditing(null); load();
-    } catch (e: any) { setError(e?.message); }
+      setForm(empty); setEditing(null);
+      await load();
+      setNotice(editing ? "อัปเดตโปรโมชันแล้ว" : "สร้างโปรโมชันแล้ว");
+    } catch (e: any) { setError(e?.message || "บันทึกไม่สำเร็จ"); }
     finally { setLoading(false); }
   };
 
@@ -64,6 +67,7 @@ export default function PromotionsPage() {
         </div>
 
         {error && <div className="p-3 bg-rose-50 text-rose-600 rounded-xl text-sm">{error}</div>}
+        {notice && <div className="p-3 bg-emerald-50 text-emerald-700 rounded-xl text-sm">{notice}</div>}
 
         {/* Form */}
         <div className="bg-white rounded-2xl shadow border border-violet-50 p-6 space-y-4">

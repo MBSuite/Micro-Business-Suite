@@ -72,10 +72,9 @@ export default function NewContactPage() {
           }).catch(() => {});
         }
         showToast("ลงทะเบียนรายชื่อใหม่เรียบร้อยแล้ว", "success");
-        setTimeout(() => {
-          router.push("/contacts");
-          router.refresh();
-        }, 1500);
+        router.replace("/contacts");
+        router.refresh();
+        return;
       } else {
         showToast(res.error || "เกิดข้อผิดพลาดในการบันทึก", "error");
       }

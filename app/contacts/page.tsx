@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect */
 
 import { query } from "@/lib/db";
-import { Users, Plus, Mail, Phone, MapPin, ArrowRight, UserCheck, Edit, ShieldCheck, Heart, Search } from "lucide-react";
+import { Users, Plus, Mail, Phone, MapPin, UserCheck, Edit, ShieldCheck, Heart, Search } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import ContactDeleteButton from "./ContactDeleteButton";
 import { normalizeContactType } from "@/lib/contacts";
 
 export const dynamic = 'force-dynamic';
@@ -123,9 +124,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: { s
                   <Link href={`/contacts/edit/${contact.id}`} className="text-violet-600 group-hover:text-white text-[10px] font-black flex items-center gap-2 uppercase tracking-widest">
                      <Edit size={14} /> Edit Identity
                   </Link>
-                  <button className="text-violet-300 group-hover:text-white transition-colors">
-                     <ArrowRight size={18} />
-                  </button>
+                  <ContactDeleteButton id={contact.id} name={contact.name} />
                </div>
             </div>
           )) : (
