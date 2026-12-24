@@ -74,6 +74,7 @@ export default function NewContactPage() {
         showToast("ลงทะเบียนรายชื่อใหม่เรียบร้อยแล้ว", "success");
         router.replace("/contacts");
         router.refresh();
+        window.location.assign("/contacts");
         return;
       } else {
         showToast(res.error || "เกิดข้อผิดพลาดในการบันทึก", "error");

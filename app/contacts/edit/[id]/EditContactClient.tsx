@@ -43,6 +43,7 @@ export default function EditContactClient({ contact }: { contact: any }) {
         showToast("อัปเดตข้อมูลรายชื่อเรียบร้อยแล้ว", "success");
         router.replace("/contacts");
         router.refresh();
+        window.location.assign("/contacts");
         return;
       } else {
         showToast(res.error || "เกิดข้อผิดพลาดในการบันทึก", "error");
