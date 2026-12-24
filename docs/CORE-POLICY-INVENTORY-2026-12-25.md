@@ -57,6 +57,13 @@
 - **CORE:** verify/consume license, ออก link code (shop affiliation key) สำหรับลูกข่ายในเครือ CORE, อ่านข้อมูลลูกข่ายเฉพาะที่ผูกคีย์กับ CORE (เป้าหมาย Phase B: DB-level read-only role + view/RLS โดย MBA)
 - **CORE ไม่ทำ:** ออก license, แก้/ดูแล DB กลาง, sync DB, เข้าถึงร้าน standalone/ร้านนอกผูกคีย์
 
+## Phase B code (เริ่ม 2026-12-25, ตามเงื่อนไข MBA)
+
+- เพิ่ม `SHOP_RO_DATABASE_URL` (`.env.example`) + `lib/db-ro.ts` + `lib/linked-shops-ro.ts` + `GET /api/bridge/link/linked-shops-ro` (admin-only, อ่าน `core_linked_shops` view ผ่าน role RO; ไม่ fallback ไป DB หลัก)
+- Cleanup legacy numeric `shop_code`: `normalizeShopCode`/`assertShopCode` รับเฉพาะ canonical `R+6` (ไม่รับ numeric company-id-as-shop-code) + อัปเดต test
+- ไม่เปิด `MBS_BRIDGE_ALLOW_LEGACY_SHARED_TOKEN` (ยัง fail-closed)
+- ไม่แตะ DB/migration/connection หลัก; ไม่ push
+
 ## หมายเหตุ
 
 - รายงานนี้เป็น inventory สำหรับออกแบบ Phase B ต่อกับ MBA; ไม่ได้เปลี่ยน runtime behavior.

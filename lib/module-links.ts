@@ -46,11 +46,11 @@ export function assertModule(value: unknown): string {
 }
 
 export function assertShopCode(value: unknown): string {
-  const shopCode = normalizeShopCode(value as string | number);
+  const shopCode = normalizeShopCode(value as string);
   if (!shopCode) {
     throw new ModuleLinkError(
       "SHOP_CODE_INVALID",
-      "shop_code must be a positive company id or a shop code like R7K2M9A"
+      "shop_code must be a canonical module shop code like R7K2M9A"
     );
   }
   return shopCode;

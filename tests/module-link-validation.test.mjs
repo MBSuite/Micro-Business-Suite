@@ -29,15 +29,13 @@ test("normalizeLinkCode rejects ambiguous or wrong-length codes", () => {
   }
 });
 
-test("normalizeShopCode accepts legacy numeric ids and R+6 shop codes", () => {
-  assert.equal(normalizeShopCode("1"), "1");
-  assert.equal(normalizeShopCode("42"), "42");
-  assert.equal(normalizeShopCode(42), "42");
+test("normalizeShopCode accepts canonical R+6 shop codes only", () => {
   assert.equal(normalizeShopCode("r7k2m9a"), "R7K2M9A");
+  assert.equal(normalizeShopCode("R7K2M9A"), "R7K2M9A");
 });
 
-test("normalizeShopCode rejects invalid shop codes", () => {
-  for (const value of ["0", "01", "-1", "R7K2M9", "R7K2M9AB", "R7K2M9I", "ABC123", "", null, 1.5, 0]) {
+test("normalizeShopCode rejects legacy numeric and invalid shop codes", () => {
+  for (const value of ["1", "42", 42, "0", "01", "-1", "R7K2M9", "R7K2M9AB", "R7K2M9I", "ABC123", "", null, 1.5, 0]) {
     assert.equal(normalizeShopCode(value), null, `expected null for ${JSON.stringify(value)}`);
   }
 });
