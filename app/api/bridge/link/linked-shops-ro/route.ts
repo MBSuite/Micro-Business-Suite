@@ -5,8 +5,6 @@ import { NextResponse } from "next/server";
 import { auth, getUserCompanyId } from "@/lib/auth";
 import { isAdmin, isSuperAdmin } from "@/lib/permissions";
 import { hasShopRoDatabaseUrl, listLinkedShopsRO } from "@/lib/linked-shops-ro";
-import { toIso } from "@/lib/module-link-validation.mjs";
-
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
@@ -41,10 +39,9 @@ export async function GET(req: Request) {
       all: scopeAll,
       shops: rows.map((row) => ({
         module: row.module,
-        shop_code: row.shop_code,
-        shop_name: row.shop_name,
+        shop_code: row.code,
+        shop_name: row.name,
         core_company_id: Number(row.core_company_id),
-        linked_at: toIso(row.linked_at),
       })),
     });
   } catch (error: any) {

@@ -3,10 +3,9 @@ import { queryReadOnly, hasShopRoDatabaseUrl } from "@/lib/db-ro";
 
 export type CoreLinkedShopRow = {
   module: string;
-  shop_code: string;
-  shop_name: string | null;
-  core_company_id: number;
-  linked_at: Date | string | null;
+  code: string;
+  name: string | null;
+  core_company_id: string | number;
 };
 
 export { hasShopRoDatabaseUrl };
@@ -19,15 +18,16 @@ export async function listLinkedShopsRO(params?: {
   const values: unknown[] = [];
   let where = "";
   if (params?.coreCompanyId != null) {
-    values.push(params.coreCompanyId);
+    // core_linked_shops.core_company_id is text in DB view; compare as text.
+    values.push(String(params.coreCompanyId));
     where = `WHERE core_company_id = $${values.length}`;
   }
   values.push(limit);
   const { rows } = await queryReadOnly(
-    `SELECT module, shop_code, shop_name, core_company_id, linked_at
+    `SELECT module, code, name, core_company_id
      FROM core_linked_shops
      ${where}
-     ORDER BY linked_at DESC NULLS LAST
+     ORDER BY module, code
      LIMIT $${values.length}`,
     values
   );
