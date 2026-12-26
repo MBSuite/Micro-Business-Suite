@@ -8,6 +8,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## นโยบายกลางที่ต้องยึด (อ้างอิง root MBSuite/AGENTS.md)
+
+- แหล่งความจริงนโยบายกลาง: `/AGENTS.md` (root MBSuite) หัวข้อ "นโยบายสมัครเปิดร้าน (/register) และโมเดล License (Standalone vs Franchise)" + เกณฑ์ UAT/DoD + Anti-Loop/Anti-Drift
+- `/register` ต้องเปิดรับสมัครเองเสมอ (Standalone First). ร้านที่สมัครเอง = Standalone เริ่มต้น, ได้ `shop_code` (`R+6`) และยังไม่ผูก Core
+- License: ร้าน Standalone ขอ/ต่ออายุ `license_key` โดยตรงกับ **MBA** (ไม่ส่ง `shop_code` ให้ CORE). ร้าน Franchise ขอผ่าน **CORE** แล้ว CORE ไปขอ `license_key` จาก MBA ให้ (CORE ไม่มีสิทธิ์ออก/ต่อ/ระงับ license เอง)
+- Franchise เกิดได้ 2 ทาง: (1) ลูกค้าสมัครเองได้ `shop_code` แล้วส่งให้ CORE ผูก `link_code` + ขอ license ผ่าน CORE/MBA (2) CORE สมัครให้ ผูก `shop_code`+`license_key` แล้วส่ง credential ให้ร้าน
+- คำศัพท์: `license_key`=สิทธิ์ใช้งาน(MBA) · `link_code`/Shop Affiliation Key=คีย์ผูกเครือ(CORE, ไม่ใช่ license) · `shop_code`=รหัสร้าน(`R+6`)
+- ถ้าพบข้อความอื่นในไฟล์นี้ขัดกับ root policy ให้ยึด root policy และรายงาน Drift
+
+
 ## Product and integration boundaries
 
 - **MB** means Micro Business / SME; **Suite** is a set of business-specific applications customers can select by business need.
