@@ -9,6 +9,7 @@ import {
   normalizeOutboundText,
   supportsOutbound,
 } from "../lib/support-outbound";
+import { resolveLineSupportChannel } from "../lib/support-line-routing";
 
 /**
  * Unit tests for support-channel primitives.
@@ -59,6 +60,37 @@ describe("LINE webhook signature", () => {
 
   test("rejects a malformed signature", () => {
     assert.equal(verifyLineSignature(body, "not-base64-@@@"), false);
+  });
+});
+
+describe("LINE support channel tenant mapping", () => {
+  test("resolves one active channel to its company", () => {
+    assert.deepEqual(
+      resolveLineSupportChannel([{ id: 8, company_id: 23, status: "active" }]),
+      { channelId: 8, companyId: 23 }
+    );
+  });
+
+  test("fails closed when the destination is missing or ambiguous", () => {
+    assert.equal(resolveLineSupportChannel([]), null);
+    assert.equal(
+      resolveLineSupportChannel([
+        { id: 8, company_id: 23, status: "active" },
+        { id: 9, company_id: 24, status: "active" },
+      ]),
+      null
+    );
+  });
+
+  test("fails closed for disabled or invalid mappings", () => {
+    assert.equal(
+      resolveLineSupportChannel([{ id: 8, company_id: 23, status: "disabled" }]),
+      null
+    );
+    assert.equal(
+      resolveLineSupportChannel([{ id: "invalid", company_id: 23, status: "active" }]),
+      null
+    );
   });
 });
 

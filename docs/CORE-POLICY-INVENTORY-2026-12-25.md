@@ -45,7 +45,7 @@
 
 | จุด | สถานะปัจจุบัน | ความเสี่ยง/เหตุผลต้องทบทวน |
 |---|---|---|
-| `MBS_BRIDGE_ALLOW_LEGACY_SHARED_TOKEN=true` (`app/api/bridge/sync/route.ts`, `lib/bridge-auth.mjs`) | ปิด default แต่ยังมี legacy path รับ `company_id` จาก body | ขัด strict isolation ถ้าเปิด |
+| Legacy shared-token body tenant (`app/api/bridge/sync/route.ts`, `lib/bridge-auth.mjs`) | ปิดถาวร: ไม่มี opt-in flag; ต้องใช้ per-company credential หรือ `MBS_BRIDGE_TOKEN_MAP` | fail-closed เมื่อไม่มี tenant mapping |
 | รับ numeric company id เป็น `shop_code` (`lib/module-link-validation.mjs`) | รองรับ legacy numeric company id หรือ R+6 | ปน `company_id` กับ `shop_code` |
 | DB connection กว้าง (`lib/db.ts` ใช้ `POSTGRES_URL/DATABASE_URL` role เดียว) | ใช้ role เดียวทั่ว app | ยังไม่ใช่ read-only / shop-scope ตามนโยบายใหม่ |
 | ไม่มี RLS/view กรองตาม `mbs_*_shops.code` ที่ผูก Core key | ไม่พบใน code/docs | ต้องออกแบบร่วม MBA (Phase B) |
@@ -61,7 +61,7 @@
 
 - เพิ่ม `SHOP_RO_DATABASE_URL` (`.env.example`) + `lib/db-ro.ts` + `lib/linked-shops-ro.ts` + `GET /api/bridge/link/linked-shops-ro` (admin-only, อ่าน `core_linked_shops` view ผ่าน role RO; ไม่ fallback ไป DB หลัก)
 - Cleanup legacy numeric `shop_code`: `normalizeShopCode`/`assertShopCode` รับเฉพาะ canonical `R+6` (ไม่รับ numeric company-id-as-shop-code) + อัปเดต test
-- ไม่เปิด `MBS_BRIDGE_ALLOW_LEGACY_SHARED_TOKEN` (ยัง fail-closed)
+- legacy shared-token path ที่รับ `company_id` จาก body ถูกถอดออก; ต้องใช้ per-company credential หรือ tenant mapping
 - ไม่แตะ DB/migration/connection หลัก; ไม่ push
 
 ## หมายเหตุ

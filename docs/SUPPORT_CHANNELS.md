@@ -53,8 +53,9 @@ SUPPORT_TOKEN_ENCRYPTION_KEY=     # openssl rand -base64 32
 
 - ไม่ใช้ session cookie (LINE เรียกด้วย cookie ไม่ได้) → อยู่ใน allowlist ของ `proxy.ts`
 - ตรวจ `x-line-signature` = HMAC-SHA256(raw body, channel secret) แบบ base64
+- ก่อนเปิด webhook ต้อง provision `support_channels` row ผ่านกระบวนการ Core ที่ได้รับอนุมัติ โดยให้ `provider='line'`, `external_id` ตรงกับ LINE `destination`, และ `status='active'`; webhook ไม่สร้าง mapping เอง และ destination ที่ไม่มี mapping, disabled หรือซ้ำหลายบริษัทจะถูกปฏิเสธ (503) แทนการเดาบริษัท
 - idempotency: `support_events` PK `(company_id, provider, event_id)` — LINE retry แล้วไม่สร้างข้อความซ้ำ
-- ตอบ 200 เมื่อประมวลผลเสร็จ, 401 signature ผิด, 400 JSON/destination ผิด, 503 ยังไม่ตั้งค่า, 500 เพื่อให้ LINE retry
+- ตอบ 200 เมื่อประมวลผลเสร็จ, 401 signature ผิด, 400 JSON/destination ผิด, 503 ยังไม่ตั้งค่า/ไม่มี tenant mapping ที่ไม่ซ้ำ, 500 เพื่อให้ LINE retry
 
 ## Data model
 

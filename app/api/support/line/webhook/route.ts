@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { lineText, replyLineMessage, verifyLineSignature } from "@/lib/line";
 import { notifyDiscord } from "@/lib/notify-discord";
+import { resolveLineSupportChannel } from "@/lib/support-line-routing";
 
 /**
  * LINE Messaging API webhook.
@@ -33,22 +34,16 @@ function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-async function resolveCompanyId(): Promise<number | null> {
-  const { rows } = await query("SELECT id FROM companies ORDER BY id ASC LIMIT 1");
-  const id = Number(rows[0]?.id);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-async function upsertChannel(companyId: number, destination: string): Promise<number> {
+async function resolveChannel(destination: string) {
   const { rows } = await query(
-    `INSERT INTO support_channels (company_id, provider, external_id, name, status)
-     VALUES ($1, 'line', $2, 'LINE Official Account', 'active')
-     ON CONFLICT (company_id, provider, external_id)
-     DO UPDATE SET updated_at = NOW()
-     RETURNING id`,
-    [companyId, destination]
+    `SELECT id, company_id, status
+     FROM support_channels
+     WHERE provider = 'line' AND external_id = $1
+     ORDER BY id ASC
+     LIMIT 2`,
+    [destination]
   );
-  return Number(rows[0].id);
+  return resolveLineSupportChannel(rows);
 }
 
 async function handleMessage(companyId: number, channelId: number, event: LineEvent) {
@@ -175,15 +170,14 @@ export async function POST(req: Request) {
     const events = Array.isArray(body.events) ? (body.events as LineEvent[]) : [];
     if (events.length === 0) return json({ ok: true, processed: 0 });
 
-    const companyId = await resolveCompanyId();
-    if (!companyId) {
-      console.error("[support] No company row exists; cannot store support events");
-      return json({ error: "Support is not configured" }, 503);
+    const channel = await resolveChannel(destination);
+    if (!channel) {
+      console.error("[support] LINE destination has no unique active company mapping");
+      return json({ error: "LINE support channel is not configured" }, 503);
     }
 
-    const channelId = await upsertChannel(companyId, destination);
     for (const event of events) {
-      await handleEvent(companyId, channelId, event);
+      await handleEvent(channel.companyId, channel.channelId, event);
     }
 
     return json({ ok: true, processed: events.length });

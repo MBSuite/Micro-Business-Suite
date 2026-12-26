@@ -16,7 +16,7 @@ import {
 } from "@/lib/bridge-sync-validation.mjs";
 import {
   hasBridgeServiceToken,
-  isLegacyBridgeSharedTokenAllowed,
+  resolveBridgeCompany,
   resolveBridgeIdentity,
 } from "@/lib/bridge-auth.mjs";
 import { resolveBridgeCredential } from "@/lib/bridge-credentials";
@@ -27,7 +27,7 @@ const bad = (msg: string, status = 400) => NextResponse.json({ success: false, e
 
 export async function POST(req: Request) {
   const configuredToken = process.env.MBS_BRIDGE_TOKEN || "";
-  // Per-company key (preferred) or the legacy deployment token/map.
+  // Per-company key (preferred) or a tenant-mapped service token.
   const credential = await resolveBridgeCredential(req);
   const isService = Boolean(credential) || hasBridgeServiceToken(req, configuredToken);
   const session = await auth();
@@ -59,29 +59,9 @@ export async function POST(req: Request) {
   let companyId: number;
   if (isService) {
     const identity = credential ? null : resolveBridgeIdentity(req);
-    if (identity?.ok === false) return bad(identity.error || "Invalid bridge token mapping", 500);
-    if (credential) {
-      // Per-company key: the key itself decides the tenant.
-      if (bodyCompanyId && Number(bodyCompanyId) !== credential.companyId) {
-        return bad("company_id does not match bridge key", 403);
-      }
-      companyId = credential.companyId;
-    } else if (identity?.ok) {
-      // Tenant-bound token: do NOT trust company_id from payload.
-      if (bodyCompanyId && Number(bodyCompanyId) !== identity.companyId) {
-        return bad("company_id does not match bridge token mapping", 403);
-      }
-      companyId = identity.companyId;
-    } else {
-      // QW1-6 (พี่ฆังสั่ง): ปิดค่าเริ่มต้นที่รับ company_id จาก body เมื่อใช้ shared token แบบไม่ผูก tenant
-      // เพื่อกัน cross-tenant attribution (SEC-02). ถ้าต้องการช่วงเปลี่ยนผ่านชั่วคราว
-      // ให้ตั้ง MBS_BRIDGE_ALLOW_LEGACY_SHARED_TOKEN=true และย้ายไป MBS_BRIDGE_TOKEN_MAP ทันที
-      if (!isLegacyBridgeSharedTokenAllowed()) {
-        return bad("Bridge token is not tenant-mapped. Configure MBS_BRIDGE_TOKEN_MAP; legacy company_id body is disabled (SEC-02).", 403);
-      }
-      if (!bodyCompanyId) return bad("company_id is required for legacy shared-token sync");
-      companyId = bodyCompanyId;
-    }
+    const tenant = resolveBridgeCompany(identity, credential, bodyCompanyId);
+    if (!tenant.ok) return bad(tenant.error, tenant.status);
+    companyId = tenant.companyId;
   } else {
     if (!session?.user?.id) return bad("Unauthorized", 401);
     companyId = await getUserCompanyId(session.user.id);
