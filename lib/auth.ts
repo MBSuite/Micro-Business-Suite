@@ -195,6 +195,10 @@ type AuthUserRow = {
 const authUserCache = new Map<string, { at: number; row: AuthUserRow | null }>();
 const AUTH_USER_CACHE_MS = 5000;
 
+export function invalidateAuthUserCache(userId: string | number) {
+  authUserCache.delete(String(userId));
+}
+
 export async function auth(): Promise<{ user: UserSession } | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("session-token")?.value;

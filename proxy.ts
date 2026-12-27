@@ -90,6 +90,28 @@ function isPublicApi(pathname: string): boolean {
   );
 }
 
+function isMutatingMethod(method: string): boolean {
+  return !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
+}
+
+function hasBearerAuthorization(req: NextRequest): boolean {
+  const auth = req.headers.get("authorization") || "";
+  return /^Bearer\s+\S+/i.test(auth);
+}
+
+function getOriginMismatch(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).host !== req.nextUrl.host;
+    } catch {
+      return true;
+    }
+  }
+  // No Origin header: still block explicit cross-site browser navigations/fetches.
+  return req.headers.get("sec-fetch-site") === "cross-site";
+}
+
 async function verifyToken(token: string) {
   try {
     const { payload } = await jwtVerify(token, SECRET);
@@ -101,6 +123,16 @@ async function verifyToken(token: string) {
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const isApi = pathname.startsWith("/api/");
+
+  // CSRF guard for browser-initiated mutating API requests (P1-02).
+  // Bridge/machine clients authenticated by Bearer token are exempt.
+  if (isApi && isMutatingMethod(req.method) && !hasBearerAuthorization(req) && getOriginMismatch(req)) {
+    return NextResponse.json(
+      { error: "Invalid origin (CSRF)", errors: ["CSRF_ORIGIN_MISMATCH"] },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 
   if (pathname === "/api/register" && req.method === "POST") {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
@@ -141,7 +173,6 @@ export async function proxy(req: NextRequest) {
   const isPublicPrefix = PUBLIC_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
-  const isApi = pathname.startsWith("/api/");
 
   if (isPublicPath || isPublicPrefix) {
     return NextResponse.next();
