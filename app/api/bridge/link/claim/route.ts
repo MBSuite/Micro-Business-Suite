@@ -6,6 +6,7 @@ import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
 import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { normalizeLinkCode, sha256Hex } from "@/lib/module-link-validation.mjs";
 import { assertModule, assertShopCode, claimLinkCode, ModuleLinkError } from "@/lib/module-links";
+import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,23 @@ export async function POST(req: Request) {
   const credential = await resolveBridgeCredential(req);
   if (!credential && !hasBridgeServiceToken(req, configuredToken)) {
     return fail("UNAUTHORIZED", "Unauthorized", 401);
+  }
+
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const clientKey = forwarded || req.headers.get("x-real-ip") || "unknown";
+  const rate = checkRateLimit(`bridge-link-claim:${clientKey}`, 50, 60_000);
+  if (!rate.allowed) {
+    const retryAfter = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
+    return NextResponse.json(
+      { success: false, error: "พยายามเชื่อมลิงก์บ่อยเกินไป กรุณารอสักครู่", error_code: "RATE_LIMITED" },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(retryAfter),
+          ...rateLimitHeaders(rate),
+        },
+      },
+    );
   }
 
   let body: {

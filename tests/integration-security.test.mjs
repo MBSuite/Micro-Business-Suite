@@ -138,6 +138,40 @@ test("Bridge metadata requires a session or service Bearer token", async (t) => 
   assert.equal(sessionResponse.status, 200);
 });
 
+test("bridge link claim rejects burst attempts with 429", async (t) => {
+  if (!skipUnlessConfigured(t)) return;
+  const ip = `203.0.113.${String(Date.now()).slice(-2).padStart(2, "0")}`;
+  const body = JSON.stringify({
+    code: "AAAAAAAA",
+    module: "retail",
+    shop_code: "RTCCAAX",
+    shop_name: "Local Claim Rate Limit Test",
+  });
+  const attempts = [];
+  for (let i = 0; i < 51; i += 1) {
+    attempts.push(
+      request("/api/bridge/link/claim", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer integration-bridge-token",
+          "X-Forwarded-For": ip,
+        },
+        body,
+      }),
+    );
+  }
+  const responses = await Promise.all(attempts);
+  const statuses = responses.map((response) => response.status);
+  assert.equal(statuses.filter((status) => status === 400).length, 50);
+  assert.equal(statuses.filter((status) => status === 429).length, 1);
+  const limited = responses.find((response) => response.status === 429);
+  assert.ok(limited);
+  assert.ok(limited.headers.get("retry-after"));
+  const limitedBody = await limited.json();
+  assert.equal(limitedBody.error_code, "RATE_LIMITED");
+});
+
 test("registration page offers Rental and Hotel business types", async (t) => {
   if (!skipUnlessConfigured(t)) return;
 
