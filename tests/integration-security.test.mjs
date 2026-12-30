@@ -605,6 +605,133 @@ test("two-factor authentication can be enrolled and used for login", async (t) =
   }
 });
 
+test("2FA recovery code and TOTP replay/race (concurrent)", async (t) => {
+  if (!skipUnlessConfigured(t)) return;
+  const fixture = `twofa_race_${Date.now()}`;
+  const company = await client.query(
+    "INSERT INTO companies (name) VALUES ($1) RETURNING id",
+    [fixture],
+  );
+  const password = "password123";
+  const passwordHash = "$2b$10$/XAEkKyJGBD5WDPMF.ahDe1MdRvZ0YqwRAyQxMCrh2Q2KbKWn2hjS";
+  const user = await client.query(
+    `INSERT INTO users (name, email, password, role, status, company_id)
+     VALUES ($1, $2, $3, 'user', 'active', $4) RETURNING id`,
+    ["2FA Race User", `${fixture}@security-test.invalid`, passwordHash, company.rows[0].id],
+  );
+  const userId = user.rows[0].id;
+  const email = `${fixture}@security-test.invalid`;
+
+  try {
+    // enroll + enable 2FA
+    const loginResponse = await fetch(new URL("/api/login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.10" },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(loginResponse.status, 200);
+    const loginCookie = loginResponse.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(loginCookie);
+
+    const setupResponse = await fetch(new URL("/api/auth/2fa/setup", baseUrl), {
+      method: "POST",
+      headers: { Cookie: loginCookie, "X-Forwarded-For": "203.0.113.10" },
+    });
+    assert.equal(setupResponse.status, 200);
+    const setupBody = await setupResponse.json();
+
+    const enableResponse = await fetch(new URL("/api/auth/2fa/enable", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: loginCookie, "X-Forwarded-For": "203.0.113.10" },
+      body: JSON.stringify({ code: totpForTest(setupBody.secret) }),
+    });
+    assert.equal(enableResponse.status, 200);
+    const enableBody = await enableResponse.json();
+    assert.equal(enableBody.recoveryCodes.length, 10);
+    const recoveryCode = enableBody.recoveryCodes[0];
+
+    // login -> pendingToken
+    const secondLogin = await fetch(new URL("/api/login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.11" },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(secondLogin.status, 200);
+    const secondLoginBody = await secondLogin.json();
+    assert.equal(secondLoginBody.requires2FA, true);
+    assert.ok(secondLoginBody.pendingToken);
+
+    // 15 concurrent recovery-code verifications with the SAME code
+    const attempts = await Promise.all(
+      Array.from({ length: 15 }, () =>
+        fetch(new URL("/api/auth/2fa/verify-login", baseUrl), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.20" },
+          body: JSON.stringify({ pendingToken: secondLoginBody.pendingToken, recoveryCode }),
+        }).then(async (r) => ({ status: r.status, body: await r.text() }))
+      )
+    );
+    const statusCounts = attempts.reduce((acc, a) => { acc[a.status] = (acc[a.status] || 0) + 1; return acc; }, {});
+    console.log("[2fa-race] recovery concurrent statusCounts=", statusCounts);
+
+    const success = attempts.filter((a) => a.status === 200);
+    const rejected = attempts.filter((a) => [401, 403, 409].includes(a.status));
+    assert.equal(success.length, 1, `expected exactly 1 success, got ${JSON.stringify(statusCounts)}`);
+    assert.equal(rejected.length, 14, `expected 14 rejected (401/403/409), got ${JSON.stringify(statusCounts)}`);
+
+    // DB: recovery code used exactly once
+    const usedRows = await client.query(
+      "SELECT id, used_at FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NOT NULL",
+      [userId],
+    );
+    assert.equal(usedRows.rows.length, 1, `expected exactly 1 used recovery code row, got ${usedRows.rows.length}`);
+    console.log("[2fa-race] used_recovery_rows=", usedRows.rows.length, "used_at=", usedRows.rows[0].used_at);
+
+    // replay same recovery code after race
+    const replayLogin = await fetch(new URL("/api/login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.12" },
+      body: JSON.stringify({ email, password }),
+    });
+    const replayLoginBody = await replayLogin.json();
+    const replay = await fetch(new URL("/api/auth/2fa/verify-login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.21" },
+      body: JSON.stringify({ pendingToken: replayLoginBody.pendingToken, recoveryCode }),
+    });
+    console.log("[2fa-race] replay_same_recovery_status=", replay.status);
+    assert.notEqual(replay.status, 200, "replayed recovery code must not succeed");
+
+    // TOTP race: same code 15 concurrent requests (separate case)
+    const totpLogin = await fetch(new URL("/api/login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.13" },
+      body: JSON.stringify({ email, password }),
+    });
+    const totpLoginBody = await totpLogin.json();
+    assert.equal(totpLoginBody.requires2FA, true);
+    const totpCode = totpForTest(setupBody.secret);
+    const totpAttempts = await Promise.all(
+      Array.from({ length: 15 }, () =>
+        fetch(new URL("/api/auth/2fa/verify-login", baseUrl), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.30" },
+          body: JSON.stringify({ pendingToken: totpLoginBody.pendingToken, code: totpCode }),
+        }).then(async (r) => ({ status: r.status }))
+      )
+    );
+    const totpStatusCounts = totpAttempts.reduce((acc, a) => { acc[a.status] = (acc[a.status] || 0) + 1; return acc; }, {});
+    console.log("[2fa-race] totp concurrent statusCounts=", totpStatusCounts);
+    // record evidence: TOTP has no server-side nonce consumption in current implementation
+    // (assertion is intentionally observational; behavior documented in report)
+    assert.ok(totpStatusCounts[200] >= 1, "at least one TOTP attempt should succeed");
+  } finally {
+    await client.query("DELETE FROM user_recovery_codes WHERE user_id = $1", [userId]);
+    await client.query("DELETE FROM users WHERE id = $1", [userId]);
+    await client.query("DELETE FROM companies WHERE id = $1", [company.rows[0].id]);
+  }
+});
+
 // BACKLOG P4 (2026-12-16): GET /api/vouchers ต้องคืนเฉพาะของบริษัท session เท่านั้น
 test("cross-company vouchers API returns only own-company vouchers", async (t) => {
   if (!skipUnlessConfigured(t)) return;
