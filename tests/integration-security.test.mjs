@@ -171,6 +171,119 @@ test("superadmin can reach non-destructive admin backup on test database", async
   assert.match(response.headers.get("content-type") || "", /application\/json/);
 });
 
+test("webhook idempotency key is scoped by company", async (t) => {
+  if (!skipUnlessConfigured(t)) return;
+  const fixture = `ic${String(Date.now()).slice(-8)}`;
+  const companies = await client.query(
+    "INSERT INTO companies (name) VALUES ($1), ($2) RETURNING id",
+    [`${fixture}_a`, `${fixture}_b`],
+  );
+  const [companyA, companyB] = companies.rows;
+  const users = await client.query(
+    `INSERT INTO users (name, email, password, role, status, company_id)
+     VALUES ($1, $2, $3, 'user', 'active', $4),
+            ($5, $6, $7, 'user', 'active', $8)
+     RETURNING id, company_id`,
+    [
+      "Cross Company A", `${fixture}_a@security-test.invalid`, "not-a-password", companyA.id,
+      "Cross Company B", `${fixture}_b@security-test.invalid`, "not-a-password", companyB.id,
+    ],
+  );
+  const userA = users.rows.find((row) => row.company_id === companyA.id);
+  const userB = users.rows.find((row) => row.company_id === companyB.id);
+
+  await client.query(
+    `INSERT INTO company_settings (company_id, name, invoice_prefix)
+     VALUES ($1, $2, $3), ($4, $5, $6)`,
+    [companyA.id, `${fixture}_a`, `${fixture}_A-`, companyB.id, `${fixture}_b`, `${fixture}_B-`],
+  );
+
+  const eventId = `shared-event-${fixture}`;
+  const payload = {
+    provider: "cross-company-test",
+    event: "order",
+    event_id: eventId,
+    order: { items: [{ description: "Cross tenant item", qty: 1, price: 10 }] },
+  };
+
+  try {
+    const tokenA = await tokenFor("user", String(userA.id));
+    const tokenB = await tokenFor("user", String(userB.id));
+    const sendA = () => request("/api/integrations/webhook", {
+      method: "POST",
+      token: tokenA,
+      headers: { "Content-Type": "application/json", "Idempotency-Key": eventId },
+      body: JSON.stringify(payload),
+    });
+
+    const firstA = await sendA();
+    assert.equal(firstA.status, 200);
+    const firstABody = await firstA.json();
+    assert.equal(firstABody.success, true);
+    assert.equal(firstABody.duplicate, undefined);
+
+    const replayA = await sendA();
+    assert.equal(replayA.status, 200);
+    const replayABody = await replayA.json();
+    assert.equal(replayABody.duplicate, true);
+
+    const firstB = await request("/api/integrations/webhook", {
+      method: "POST",
+      token: tokenB,
+      headers: { "Content-Type": "application/json", "Idempotency-Key": eventId },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(firstB.status, 200);
+    const firstBBody = await firstB.json();
+    assert.equal(firstBBody.success, true);
+    assert.equal(firstBBody.duplicate, undefined);
+
+    const replayB = await request("/api/integrations/webhook", {
+      method: "POST",
+      token: tokenB,
+      headers: { "Content-Type": "application/json", "Idempotency-Key": eventId },
+      body: JSON.stringify(payload),
+    });
+    assert.equal(replayB.status, 200);
+    const replayBBody = await replayB.json();
+    assert.equal(replayBBody.duplicate, true);
+
+    const eventRows = await client.query(
+      `SELECT company_id, provider, event_id
+       FROM integration_webhook_events
+       WHERE provider = 'cross-company-test' AND event_id = $1
+       ORDER BY company_id`,
+      [eventId],
+    );
+    assert.equal(eventRows.rowCount, 2);
+    assert.deepEqual(
+      eventRows.rows.map((row) => row.company_id).sort((a, b) => a - b),
+      [companyA.id, companyB.id].sort((a, b) => a - b),
+    );
+
+    const invoiceRows = await client.query(
+      `SELECT company_id, count(*)::int AS count
+       FROM invoices
+       WHERE invoice_number LIKE $1 OR invoice_number LIKE $2
+       GROUP BY company_id
+       ORDER BY company_id`,
+      [`${fixture}_A-%`, `${fixture}_B-%`],
+    );
+    assert.equal(invoiceRows.rowCount, 2);
+    assert.deepEqual(
+      invoiceRows.rows.map((row) => Number(row.count)),
+      [1, 1],
+    );
+  } finally {
+    await client.query("DELETE FROM invoice_items WHERE invoice_id IN (SELECT id FROM invoices WHERE invoice_number LIKE $1 OR invoice_number LIKE $2)", [`${fixture}_A-%`, `${fixture}_B-%`]);
+    await client.query("DELETE FROM invoices WHERE invoice_number LIKE $1 OR invoice_number LIKE $2", [`${fixture}_A-%`, `${fixture}_B-%`]);
+    await client.query("DELETE FROM integration_webhook_events WHERE provider = 'cross-company-test' AND event_id = $1", [eventId]);
+    await client.query("DELETE FROM company_settings WHERE company_id = ANY($1::int[])", [[companyA.id, companyB.id]]);
+    await client.query("DELETE FROM users WHERE company_id = ANY($1::int[])", [[companyA.id, companyB.id]]);
+    await client.query("DELETE FROM companies WHERE id = ANY($1::int[])", [[companyA.id, companyB.id]]);
+  }
+});
+
 test("legacy webhook requires an idempotency key and creates an invoice only once", async (t) => {
   if (!skipUnlessConfigured(t)) return;
   const companyId = defaultUserIds.companyId;
