@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createTwoFactorPendingToken } from "@/lib/two-factor";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 // Enforce JWT secret: MUST be set in environment, no fallback allowed
 function getJWTSecret(): Uint8Array {
@@ -50,12 +51,14 @@ export async function POST(req: Request) {
     );
 
     if (res.rows.length === 0) {
+      await writeAuditLog({ action: "auth.login", targetType: "user", targetId: normalizedEmail, result: "fail", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "invalid_credentials" } });
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
     const user = res.rows[0];
 
     if (user.status === "Inactive") {
+      await writeAuditLog({ actorUserId: user.id, actorRole: user.role, action: "auth.login", targetType: "user", targetId: user.id, result: "denied", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "inactive" } });
       return NextResponse.json({ error: "Account suspended" }, { status: 403 });
     }
 
@@ -63,6 +66,7 @@ export async function POST(req: Request) {
     const match = await bcrypt.compare(password, user.password);
 
     if (!match) {
+      await writeAuditLog({ actorUserId: user.id, actorRole: user.role, action: "auth.login", targetType: "user", targetId: user.id, result: "fail", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "invalid_credentials" } });
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
@@ -96,6 +100,8 @@ export async function POST(req: Request) {
       maxAge: 86400, // 1 day
       path: "/",
     });
+
+    await writeAuditLog({ actorUserId: user.id, actorRole: user.role, action: "auth.login", targetType: "user", targetId: user.id, result: "success", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { method: "password" } });
 
     return NextResponse.json({
       success: true,

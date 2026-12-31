@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
 import { verifyLicenseKeyAuto } from "@/lib/license";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,10 @@ export async function POST(request: Request) {
   if (!configuredToken) {
     return bad("ADMIN_LICENSE_BRIDGE_NOT_CONFIGURED: MBS_ADMIN_LICENSE_TOKEN is not set", 503);
   }
-  if (!hasBridgeServiceToken(request, configuredToken)) return bad("Unauthorized", 401);
+  if (!hasBridgeServiceToken(request, configuredToken)) {
+    await writeAuditLog({ action: "bridge.admin_license", targetType: "license", result: "denied", ip: getRequestIp(request), userAgent: getRequestUserAgent(request), meta: { reason: "unauthorized" } });
+    return bad("Unauthorized", 401);
+  }
 
   let body: any;
   try {
@@ -61,6 +65,7 @@ export async function POST(request: Request) {
       return bad("key ต้องเป็น license key ที่ขึ้นต้นด้วย MBS. หรือ MBS2.");
     }
     const result = verifyLicenseKeyAuto(key);
+    await writeAuditLog({ action: "bridge.admin_license.verify", targetType: "license", result: result.valid ? "success" : "fail", ip: getRequestIp(request), userAgent: getRequestUserAgent(request), meta: { valid: result.valid } });
     return NextResponse.json({
       success: true,
       action,
