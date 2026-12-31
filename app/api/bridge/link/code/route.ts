@@ -7,6 +7,7 @@ import { isAdmin, isSuperAdmin } from "@/lib/permissions";
 import { query } from "@/lib/db";
 import { generateLinkCode, sha256Hex, LINK_CODE_TTL_MINUTES } from "@/lib/module-link-validation.mjs";
 import { assertModule, getCompanyName, ModuleLinkError } from "@/lib/module-links";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,8 @@ export async function POST(req: Request) {
   }
 
   if (!code) return fail("INTERNAL", "Cannot generate a unique link code", 500);
+
+  await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: "bridge.link.code.create", targetType: "module_link_code", targetId: moduleName, result: "success", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { module: moduleName, company_id: companyId } });
 
   return NextResponse.json({
     success: true,

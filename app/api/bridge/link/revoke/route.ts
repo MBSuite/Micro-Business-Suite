@@ -7,6 +7,7 @@ import { isAdmin, isSuperAdmin } from "@/lib/permissions";
 import { hasBridgeServiceToken } from "@/lib/bridge-auth.mjs";
 import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { revokeLink, assertModule, assertShopCode, ModuleLinkError } from "@/lib/module-links";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,14 @@ export async function POST(req: Request) {
   // Core-side caller (admin UI). Company scope is enforced below.
   let sessionCompanyId: number | null = null;
   let superAdmin = false;
+  let actorUserId: string | null = null;
+  let actorRole: string | null = null;
   if (!isService) {
     const session = await auth();
     if (!session?.user?.id) return fail("UNAUTHORIZED", "Unauthorized", 401);
     if (!(await isAdmin(session.user.id))) return fail("FORBIDDEN", "Permission denied", 403);
+    actorUserId = String(session.user.id);
+    actorRole = String((session.user as any)?.role ?? null);
     superAdmin = await isSuperAdmin(session.user.id);
     if (!superAdmin) sessionCompanyId = await getUserCompanyId(session.user.id);
   }
@@ -63,6 +68,7 @@ export async function POST(req: Request) {
       reason,
       coreCompanyId: superAdmin ? null : serviceCompanyId ?? sessionCompanyId,
     });
+    await writeAuditLog({ actorUserId, actorRole, companyId: (row as any).core_company_id ?? serviceCompanyId ?? sessionCompanyId, action: "bridge.link.revoke", targetType: "module_link", targetId: `${row.module}:${row.shop_code}`, result: "success", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { module: row.module, shop_code: row.shop_code, by: isService ? "service" : "admin" } });
     return NextResponse.json({
       success: true,
       module: row.module,

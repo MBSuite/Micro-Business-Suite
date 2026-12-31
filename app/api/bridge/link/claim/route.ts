@@ -7,6 +7,7 @@ import { resolveBridgeCredential } from "@/lib/bridge-credentials";
 import { normalizeLinkCode, sha256Hex } from "@/lib/module-link-validation.mjs";
 import { assertModule, assertShopCode, claimLinkCode, ModuleLinkError } from "@/lib/module-links";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/rate-limit";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
   // A per-company key identifies the tenant; the legacy shared token does not.
   const credential = await resolveBridgeCredential(req);
   if (!credential && !hasBridgeServiceToken(req, configuredToken)) {
+    await writeAuditLog({ action: "bridge.link.claim", targetType: "module_link", result: "denied", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "unauthorized" } });
     return fail("UNAUTHORIZED", "Unauthorized", 401);
   }
 
@@ -87,6 +89,7 @@ export async function POST(req: Request) {
       ownerEmail,
       expectedCompanyId: credential?.companyId,
     });
+    await writeAuditLog({ companyId: result.companyId, action: "bridge.link.claim", targetType: "module_link", targetId: `${moduleName}:${shopCode}`, result: "success", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { module: moduleName, shop_code: shopCode, idempotent: result.idempotent } });
     return NextResponse.json({
       success: true,
       company_id: result.companyId,
