@@ -215,51 +215,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "events_not_in_sequence_order" }, { status: 400 });
   }
 
-  // Draft: ensure intake table exists (local PoC only). Formal migration required before real use.
-  await query(`
-    CREATE TABLE IF NOT EXISTS intl_sync_inbox (
-      id bigserial PRIMARY KEY,
-      company_id text NOT NULL,
-      branch_id text NOT NULL,
-      seq bigint NOT NULL,
-      event_type text NOT NULL,
-      entity_id text NOT NULL,
-      idempotency_key text NOT NULL UNIQUE,
-      event_data jsonb NOT NULL,
-      source_created_at timestamptz,
-      received_at timestamptz NOT NULL DEFAULT now()
-    )`);
-  await query(`
-    CREATE TABLE IF NOT EXISTS intl_sync_applied (
-      id bigserial PRIMARY KEY,
-      idempotency_key text NOT NULL UNIQUE,
-      company_id text NOT NULL,
-      branch_id text NOT NULL,
-      event_type text NOT NULL,
-      entity_id text NOT NULL,
-      apply_status text NOT NULL DEFAULT 'recorded',
-      apply_note text,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )`);
-  // Draft latest-state projection (staging only — NOT Core accounting/business
-  // tables). One row per (company, branch, entity kind, entity).
-  // P3 owner decision (2026-12-17): merge master data by the payload `version`
-  // (newest branch write wins) instead of arrival order; equal or missing
-  // versions fall back to the source seq guard. Tombstones keep deleted=true.
-  await query(`
-    CREATE TABLE IF NOT EXISTS intl_sync_projection (
-      id bigserial PRIMARY KEY,
-      company_id text NOT NULL,
-      branch_id text NOT NULL,
-      entity_kind text NOT NULL,
-      entity_id text NOT NULL,
-      event_type text NOT NULL,
-      payload jsonb NOT NULL,
-      deleted boolean NOT NULL DEFAULT false,
-      source_seq bigint NOT NULL,
-      updated_at timestamptz NOT NULL DEFAULT now(),
-      UNIQUE (company_id, branch_id, entity_kind, entity_id)
-    )`);
+  // Schema must be provisioned by migration (no runtime DDL).
+  const { rows: schemaRows } = await query(
+    `SELECT
+      to_regclass('public.intl_sync_inbox') AS inbox,
+      to_regclass('public.intl_sync_applied') AS applied,
+      to_regclass('public.intl_sync_projection') AS projection`
+  );
+  const schema = schemaRows[0] || {};
+  if (!schema.inbox || !schema.applied || !schema.projection) {
+    return NextResponse.json(
+      { error: "INTL sync schema missing. Run migrations/add_intl_sync_tables.sql via bootstrap." },
+      { status: 503 }
+    );
+  }
 
   const applyEnabled = process.env.INTL_SYNC_APPLY_ENABLED === "true";
   let ackedSeq = 0;
