@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { canAccessAdmin } from "@/lib/core-standards";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export async function POST(req: Request) {
       console.log(`[AUDIT] google-sync ${name} → ${res.ok ? "OK" : "FAILED"}`);
     }
 
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: String(session.user.role||""), action: "admin.google_sync.run", targetType: "google_sync", targetId: task, result: anyFailed ? "fail" : "success", meta: { task } });
     return NextResponse.json({ success: !anyFailed, results });
   } catch (error) {
     console.error(`[ERROR] google-sync operation failed:`, error);
