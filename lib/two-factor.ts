@@ -76,17 +76,32 @@ export function generateTotp(secretBase32: string, timeMs = Date.now(), digits =
 }
 
 export function verifyTotp(secretBase32: string, code: string, window = 1): boolean {
+  return verifyTotpDetailed(secretBase32, code, window) !== null;
+}
+
+/**
+ * Verify TOTP and return the matched timestep counter when valid.
+ * Returning the matched step lets callers enforce one-time use per step.
+ */
+export function verifyTotpDetailed(
+  secretBase32: string,
+  code: string,
+  window = 1,
+  period = 30,
+): number | null {
   const normalized = code.replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
 
   const now = Date.now();
+  const currentStep = Math.floor(now / 1000 / period);
   for (let offset = -window; offset <= window; offset++) {
-    const candidate = generateTotp(secretBase32, now + offset * 30 * 1000);
+    const step = currentStep + offset;
+    const candidate = generateTotp(secretBase32, step * period * 1000);
     if (crypto.timingSafeEqual(Buffer.from(candidate), Buffer.from(normalized))) {
-      return true;
+      return step;
     }
   }
-  return false;
+  return null;
 }
 
 function getEncryptionKey(): Buffer {

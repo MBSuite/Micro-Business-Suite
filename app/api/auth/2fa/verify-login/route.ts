@@ -5,7 +5,7 @@ import { query } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   decryptSecret,
-  verifyTotp,
+  verifyTotpDetailed,
   verifyTwoFactorPendingToken,
   hashRecoveryCode,
 } from "@/lib/two-factor";
@@ -55,7 +55,19 @@ export async function POST(req: Request) {
   const secret = decryptSecret(user.totp_secret);
   let verified = false;
   if (code) {
-    verified = verifyTotp(secret, code);
+    const matchedStep = verifyTotpDetailed(secret, code);
+    if (matchedStep !== null) {
+      // One-time guard: consume the matched timestep atomically.
+      // Prevents replay/race of the same TOTP code within the accepted window.
+      const consumed = await query(
+        `INSERT INTO user_totp_used_steps (user_id, step)
+         VALUES ($1, $2)
+         ON CONFLICT (user_id, step) DO NOTHING
+         RETURNING step`,
+        [user.id, matchedStep],
+      );
+      verified = consumed.rows.length > 0;
+    }
   } else if (recoveryCode) {
     const hash = hashRecoveryCode(recoveryCode);
     // consume แบบ atomic: เลือกโค้ดที่ยังไม่ใช้แล้วทำเครื่องหมายในคำสั่งเดียว

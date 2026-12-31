@@ -869,9 +869,25 @@ test("2FA recovery code and TOTP replay/race (concurrent)", async (t) => {
     );
     const totpStatusCounts = totpAttempts.reduce((acc, a) => { acc[a.status] = (acc[a.status] || 0) + 1; return acc; }, {});
     console.log("[2fa-race] totp concurrent statusCounts=", totpStatusCounts);
-    // record evidence: TOTP has no server-side nonce consumption in current implementation
-    // (assertion is intentionally observational; behavior documented in report)
-    assert.ok(totpStatusCounts[200] >= 1, "at least one TOTP attempt should succeed");
+    const totpSuccess = totpAttempts.filter((a) => a.status === 200);
+    const totpRejected = totpAttempts.filter((a) => [401, 403, 409].includes(a.status));
+    assert.equal(totpSuccess.length, 1, `expected exactly 1 TOTP success, got ${JSON.stringify(totpStatusCounts)}`);
+    assert.equal(totpRejected.length, 14, `expected 14 rejected TOTP attempts, got ${JSON.stringify(totpStatusCounts)}`);
+
+    // replay same TOTP code after race must fail
+    const totpReplayLogin = await fetch(new URL("/api/login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.14" },
+      body: JSON.stringify({ email, password }),
+    });
+    const totpReplayLoginBody = await totpReplayLogin.json();
+    const totpReplay = await fetch(new URL("/api/auth/2fa/verify-login", baseUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "203.0.113.31" },
+      body: JSON.stringify({ pendingToken: totpReplayLoginBody.pendingToken, code: totpCode }),
+    });
+    console.log("[2fa-race] replay_same_totp_status=", totpReplay.status);
+    assert.notEqual(totpReplay.status, 200, "replayed TOTP code must not succeed");
   } finally {
     await client.query("DELETE FROM user_recovery_codes WHERE user_id = $1", [userId]);
     await client.query("DELETE FROM users WHERE id = $1", [userId]);
