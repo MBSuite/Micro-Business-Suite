@@ -130,7 +130,14 @@ test("Bridge metadata requires a session or service Bearer token", async (t) => 
   });
   assert.equal(serviceResponse.status, 200);
   const serviceBody = await serviceResponse.json();
-  assert.deepEqual(serviceBody.allowed_events.sort(), ["order.paid", "payment.received"]);
+  assert.deepEqual(serviceBody.allowed_events.sort(), [
+    "hotel.booking.checked_out",
+    "order.paid",
+    "payment.received",
+    "pharmacy.sale.paid",
+    "rent.receipt",
+    "service.contract.paid",
+  ]);
 
   const sessionResponse = await request("/api/bridge/sync", {
     token: await tokenFor("user"),
