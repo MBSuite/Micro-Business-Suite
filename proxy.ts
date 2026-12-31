@@ -119,6 +119,7 @@ function buildCsp(nonce: string): string {
     ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
     : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
   // style-src keeps unsafe-inline because Next/Tailwind may inject inline styles.
+  // Adding nonce here breaks inline styles under CSP3 (unsafe-inline ignored when nonce present).
   return [
     "default-src 'self'",
     scriptSrc,
