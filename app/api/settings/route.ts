@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCompanySettings, updateCompanySettings } from '@/lib/settings';
 import { auth } from '@/lib/auth';
 import { isAdmin } from '@/lib/permissions';
+import { writeAuditLog } from '@/lib/audit-log';
 
 // GET company settings
 export async function GET() {
@@ -72,6 +73,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: String((session.user as any).role||""), action: "settings.update", targetType: "company_settings", result: "success" });
     return NextResponse.json({
       success: true,
       data: result.data ?? {}

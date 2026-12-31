@@ -4,6 +4,7 @@ import { query } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { isSuperAdmin } from "@/lib/permissions";
 import { trialEndFromNow } from "@/lib/company-gate";
+import { writeAuditLog } from "@/lib/audit-log";
 
 function errorMessage(error: any): string {
   return error instanceof Error ? error.message : String(error);
@@ -117,6 +118,7 @@ export async function POST(request: Request) {
       [created.id, created.plan_type, JSON.stringify({ source: "admin-console" }), parseInt(session.user.id, 10)]
     );
 
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId: created.id, action: "admin.customers.create", targetType: "company", targetId: created.id, result: "success" });
     return NextResponse.json({ customer: created }, { status: 201 });
   } catch (error: any) {
     console.error("POST /api/admin/customers error:", error);

@@ -12,6 +12,7 @@ import {
   getCompanyModuleOverrides,
   saveCompanyModuleOverrides,
 } from "@/lib/module-config";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export async function GET() {
   try {
@@ -70,6 +71,7 @@ export async function PUT(req: Request) {
     const companyId = await getUserCompanyId(session.user.id);
 
     await saveCompanyModuleOverrides(companyId, overrides, parseInt(session.user.id, 10));
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: "admin.modules.update", targetType: "company_module_settings", targetId: companyId, result: "success" });
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || "Failed to update module settings" }, { status: 500 });

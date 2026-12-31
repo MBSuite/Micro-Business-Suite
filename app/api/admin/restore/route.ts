@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { canAccessAdmin } from "@/lib/core-standards";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -35,9 +36,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid backup format: missing tables" }, { status: 400 });
     }
 
-    // Log audit
-    console.log(`[AUDIT] Restore initiated by admin: ${session.user.email}`);
-
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: String(session.user.role||""), action: "admin.restore.validate", targetType: "backup_file", targetId: file.name, result: "success", meta: { tables: Object.keys(parsedObj.tables || {}).slice(0,50) } });
     return NextResponse.json({
       success: true,
       message: "Restore file validated — full database restoration requires manual execution (security guard). Tables detected: " + Object.keys(parsedObj.tables || {}).join(", "),

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { query } from "@/lib/db";
 import { auth } from "@/lib/auth";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,7 @@ export async function GET(req: NextRequest) {
     const session = await auth();
     if (!session?.user) {
       console.warn(`[AUDIT] Unauthorized backup access attempt - not authenticated`);
+      await writeAuditLog({ action: "admin.backup.export", targetType: "backup", result: "denied", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "unauthenticated" } });
       return NextResponse.json(
         { error: "Unauthorized — not authenticated" },
         { status: 401 }
@@ -72,6 +74,7 @@ export async function GET(req: NextRequest) {
     // 2. Verify user is superadmin (backup exports cross-company data, so only system-wide superadmin may run it)
     if (String(session.user.role || "").toLowerCase() !== "superadmin") {
       console.warn(`[AUDIT] Unauthorized backup access attempt - user ${session.user.email} (role: ${session.user.role}) denied (superadmin required)`);
+      await writeAuditLog({ actorUserId: session.user.id, actorRole: String(session.user.role||""), action: "admin.backup.export", targetType: "backup", result: "denied", ip: getRequestIp(req), userAgent: getRequestUserAgent(req), meta: { reason: "forbidden" } });
       return NextResponse.json(
         { error: "Forbidden — superadmin access required" },
         { status: 403 }

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { isSuperAdmin } from "@/lib/permissions";
+import { writeAuditLog } from "@/lib/audit-log";
 
 function errorMessage(error: any): string {
   return error instanceof Error ? error.message : String(error);
@@ -175,6 +176,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     }
 
     await query(`DELETE FROM companies WHERE id = $1`, [companyId]);
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: "admin.customers.delete", targetType: "company", targetId: companyId, result: "success" });
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: errorMessage(error) || "Failed to delete customer" }, { status: 500 });

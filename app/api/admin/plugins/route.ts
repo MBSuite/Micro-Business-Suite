@@ -6,6 +6,7 @@ import { isAdmin } from "@/lib/permissions";
 import { listPluginPacks } from "@/lib/plugin-packs";
 import { getCompanyModuleOverrides, saveCompanyModuleOverrides } from "@/lib/module-config";
 import { MODULE_REGISTRY } from "@/lib/module-registry";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -64,5 +65,6 @@ export async function POST(req: Request) {
   }
 
   await saveCompanyModuleOverrides(companyId, overrides, Number(session.user.id));
+  await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: "admin.plugins.change", targetType: "plugin_pack", targetId: String(b.packId), result: "success", meta: { action: b.action } });
   return NextResponse.json({ success: true });
 }
