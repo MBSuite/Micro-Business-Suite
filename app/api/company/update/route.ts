@@ -1,6 +1,7 @@
 import { updateCompanySettings } from "@/lib/settings";
 import { auth } from "@/lib/auth";
 import { isAdmin } from "@/lib/permissions";
+import { writeAuditLog } from "@/lib/audit-log";
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
     }
     const result = await updateCompanySettings(settings);
     if (result.success) {
+      await writeAuditLog({ actorUserId: session.user.id, actorRole: String((session.user as any).role||""), action: "company.settings.update", targetType: "company_settings", result: "success" });
       return Response.json({ success: true, data: result.data });
     }
     return Response.json({ success: false, error: result.error }, { status: 400 });

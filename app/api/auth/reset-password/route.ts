@@ -4,6 +4,7 @@ import { jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import pool from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getRequestIp, getRequestUserAgent, writeAuditLog } from "@/lib/audit-log";
 
 export const dynamic = "force-dynamic";
 
@@ -101,6 +102,7 @@ export async function POST(req: Request) {
       await client.query("UPDATE password_reset_tokens SET used_at = NOW() WHERE jti = $1", [jti]);
       await client.query("COMMIT");
 
+      await writeAuditLog({ actorUserId: userId, action: "auth.reset_password", targetType: "user", targetId: String(userId), result: "success", ip: getRequestIp(req), userAgent: getRequestUserAgent(req) });
       return NextResponse.json({ success: true, message: "รีเซ็ตรหัสผ่านสำเร็จ กรุณาเข้าสู่ระบบใหม่" });
     } catch (err) {
       try { await client.query("ROLLBACK"); } catch {}

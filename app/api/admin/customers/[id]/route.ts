@@ -75,6 +75,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         `,
         [companyId, action, action === "SUSPEND" ? "ระงับการใช้งานโดยผู้ดูแลระบบ" : "ปลดล็อกการใช้งาน", JSON.stringify({}), parseInt(session.user.id, 10)]
       );
+      await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: action === "SUSPEND" ? "admin.customers.suspend" : "admin.customers.resume", targetType: "company", targetId: companyId, result: "success" });
       return NextResponse.json({ success: true, subscription_status: newStatus });
     }
 
@@ -134,6 +135,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
     }
 
+    await writeAuditLog({ actorUserId: session.user.id, actorRole: (session.user as any)?.role ?? null, companyId, action: "admin.customers.update", targetType: "company", targetId: companyId, result: "success", meta: { fields: fields.filter(f=>f!=="updated_at = NOW()").map(f=>f.split(" = ")[0]) } });
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: errorMessage(error) || "Failed to update customer" }, { status: 500 });
