@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { randomBytes } from "node:crypto";
 
 // Enforce JWT secret: MUST be set in environment, no fallback allowed
 function getJWTSecret(): Uint8Array {
@@ -112,6 +113,37 @@ function getOriginMismatch(req: NextRequest): boolean {
   return req.headers.get("sec-fetch-site") === "cross-site";
 }
 
+function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === "development";
+  const scriptSrc = isDev
+    ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`
+    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`;
+  // style-src keeps unsafe-inline because Next/Tailwind may inject inline styles.
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://*.neon.tech https://generativelanguage.googleapis.com https://*.googleapis.com https://*.vercel.app",
+    "frame-ancestors 'self'",
+  ].join("; ") + ";";
+}
+
+function withSecurityHeaders(res: NextResponse, nonce: string): NextResponse {
+  res.headers.set("Content-Security-Policy", buildCsp(nonce));
+  res.headers.set("x-nonce", nonce);
+  return res;
+}
+
+function nextWithNonce(req: NextRequest, nonce: string): NextResponse {
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", buildCsp(nonce));
+  const res = NextResponse.next({ request: { headers: requestHeaders } });
+  return withSecurityHeaders(res, nonce);
+}
+
 async function verifyToken(token: string) {
   try {
     const { payload } = await jwtVerify(token, SECRET);
@@ -124,6 +156,7 @@ async function verifyToken(token: string) {
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
+  const nonce = randomBytes(16).toString("base64");
 
   // CSRF guard for browser-initiated mutating API requests (P1-02).
   // Bridge/machine clients authenticated by Bearer token are exempt.
@@ -175,7 +208,7 @@ export async function proxy(req: NextRequest) {
   );
 
   if (isPublicPath || isPublicPrefix) {
-    return NextResponse.next();
+    return nextWithNonce(req, nonce);
   }
 
   // Check session token from cookie
@@ -203,12 +236,12 @@ export async function proxy(req: NextRequest) {
         return NextResponse.redirect(new URL("/admin/modules", req.url));
       }
     }
-    return NextResponse.next();
+    return nextWithNonce(req, nonce);
   }
 
   if (isApi) {
     if (isPublicApi(pathname)) {
-      return NextResponse.next();
+      return nextWithNonce(req, nonce);
     }
     // API endpoints return JSON 401 instead of redirecting to the login page.
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
