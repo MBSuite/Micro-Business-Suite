@@ -10,10 +10,15 @@ export const dynamic = "force-dynamic";
  * Server-side ownership guard prevents cross-company disclosure (404). */
 export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) return notFound();
-  const companyId = await getUserCompanyId(session.user.id);
-  const inv = await query("SELECT id FROM invoices WHERE id = $1 AND company_id = $2 LIMIT 1", [id, companyId]);
-  if (inv.rows.length === 0) return notFound();
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return notFound();
+    const companyId = await getUserCompanyId(session.user.id);
+    if (!companyId) return notFound();
+    const inv = await query("SELECT id FROM invoices WHERE id = $1 AND company_id = $2 LIMIT 1", [id, companyId]);
+    if (!inv.rows?.length) return notFound();
+  } catch {
+    return notFound();
+  }
   return <InvoiceEditLoader id={id} />;
 }
