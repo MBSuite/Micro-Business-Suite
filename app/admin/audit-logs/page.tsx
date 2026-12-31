@@ -23,13 +23,23 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [action, setAction] = useState("");
+  const [result, setResult] = useState("");
+  const [companyId, setCompanyId] = useState("");
+  const [actor, setActor] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
 
-  const load = async (actionFilter = action) => {
+  const load = async () => {
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({ limit: "100" });
-      if (actionFilter.trim()) qs.set("action", actionFilter.trim());
+      if (action.trim()) qs.set("action", action.trim());
+      if (result.trim()) qs.set("result", result.trim());
+      if (companyId.trim()) qs.set("company_id", companyId.trim());
+      if (actor.trim()) qs.set("actor_user_id", actor.trim());
+      if (from) qs.set("from", new Date(from).toISOString());
+      if (to) qs.set("to", new Date(to).toISOString());
       const res = await fetch(`/api/admin/audit-logs?${qs.toString()}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "โหลด audit logs ไม่สำเร็จ");
@@ -41,7 +51,7 @@ export default function AuditLogsPage() {
     }
   };
 
-  useEffect(() => { load(""); }, []);
+  useEffect(() => { load(); }, []);
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-4">
@@ -58,8 +68,15 @@ export default function AuditLogsPage() {
         </button>
       </div>
 
-      <div className="flex gap-2">
-        <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="กรอง action เช่น auth.login" className="border rounded-lg px-3 py-2 text-sm w-full max-w-sm" />
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2">
+        <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="action (เช่น auth.login)" className="border rounded-lg px-3 py-2 text-sm" />
+        <input value={result} onChange={(e) => setResult(e.target.value)} placeholder="result (success/fail/denied)" className="border rounded-lg px-3 py-2 text-sm" />
+        <input value={companyId} onChange={(e) => setCompanyId(e.target.value)} placeholder="company_id" className="border rounded-lg px-3 py-2 text-sm" />
+        <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="actor_user_id" className="border rounded-lg px-3 py-2 text-sm" />
+        <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
+        <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} className="border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
         <button onClick={() => load()} className="px-3 py-2 rounded-lg bg-slate-900 text-white text-sm">กรอง</button>
       </div>
 

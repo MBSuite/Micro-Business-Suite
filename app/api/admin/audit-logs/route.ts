@@ -16,11 +16,17 @@ export async function GET(req: Request) {
   const result = (url.searchParams.get("result") || "").trim();
   const companyId = (url.searchParams.get("company_id") || "").trim();
 
+  const actor = (url.searchParams.get("actor_user_id") || "").trim();
+  const from = (url.searchParams.get("from") || "").trim();
+  const to = (url.searchParams.get("to") || "").trim();
   const where: string[] = [];
   const values: unknown[] = [];
   if (action) { values.push(action); where.push(`action = $${values.length}`); }
   if (result) { values.push(result); where.push(`result = $${values.length}`); }
   if (companyId) { values.push(companyId); where.push(`company_id = $${values.length}`); }
+  if (actor) { values.push(actor); where.push(`actor_user_id = $${values.length}`); }
+  if (from) { values.push(from); where.push(`created_at >= $${values.length}::timestamptz`); }
+  if (to) { values.push(to); where.push(`created_at <= $${values.length}::timestamptz`); }
   values.push(limit);
 
   try {
