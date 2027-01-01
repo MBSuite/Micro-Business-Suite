@@ -131,6 +131,42 @@ function buildCsp(nonce: string): string {
   ].join("; ") + ";";
 }
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://micro-business-suite.vercel.app",
+  "https://micro-business-admin.vercel.app",
+  "https://micro-business-fnb.vercel.app",
+  "https://micro-business-retail.vercel.app",
+  "https://micro-business-service.vercel.app",
+  "https://micro-business-rental.vercel.app",
+  "https://micro-business-hotel.vercel.app",
+  "https://micro-business-pharmacy.vercel.app",
+];
+
+function allowedOrigins(): string[] {
+  const raw = process.env.CORS_ALLOWED_ORIGINS || "";
+  const fromEnv = raw.split(",").map((v) => v.trim()).filter(Boolean);
+  return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...fromEnv]));
+}
+
+function corsOrigin(req: NextRequest): string | null {
+  const origin = req.headers.get("origin");
+  if (!origin) return null;
+  if (origin === req.nextUrl.origin) return origin;
+  return allowedOrigins().includes(origin) ? origin : null;
+}
+
+function applyCors(req: NextRequest, res: NextResponse): NextResponse {
+  const origin = corsOrigin(req);
+  if (origin) {
+    res.headers.set("Access-Control-Allow-Origin", origin);
+    res.headers.set("Vary", "Origin");
+    res.headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
+    res.headers.set("Access-Control-Max-Age", "600");
+  }
+  return res;
+}
+
 function withSecurityHeaders(res: NextResponse, nonce: string): NextResponse {
   res.headers.set("Content-Security-Policy", buildCsp(nonce));
   res.headers.set("x-nonce", nonce);
@@ -159,23 +195,28 @@ export async function proxy(req: NextRequest) {
   const isApi = pathname.startsWith("/api/");
   const nonce = randomBytes(16).toString("base64");
 
+  if (req.method === "OPTIONS") {
+    const preflight = new NextResponse(null, { status: 204 });
+    return applyCors(req, withSecurityHeaders(preflight, nonce));
+  }
+
   // CSRF guard for browser-initiated mutating API requests (P1-02).
   // Bridge/machine clients authenticated by Bearer token are exempt.
   if (isApi && isMutatingMethod(req.method) && !hasBearerAuthorization(req) && getOriginMismatch(req)) {
-    return NextResponse.json(
+    return applyCors(req, NextResponse.json(
       { error: "Invalid origin (CSRF)", errors: ["CSRF_ORIGIN_MISMATCH"] },
       { status: 403, headers: { "Cache-Control": "no-store" } }
-    );
+    ));
   }
 
   if (pathname === "/api/register" && req.method === "POST") {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
     const rl = rateLimit(`register:${ip}`, 5, 15 * 60_000);
     if (!rl.allowed) {
-      return NextResponse.json(
+      return applyCors(req, NextResponse.json(
         { error: "ส่งคำขอสมัครบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่" },
         { status: 429, headers: { "Retry-After": String(rl.retryAfter), "Cache-Control": "no-store" } }
-      );
+      ));
     }
   }
 
@@ -184,10 +225,10 @@ export async function proxy(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
     const rl = rateLimit(`login:${ip}`, 10, 60_000);
     if (!rl.allowed) {
-      return NextResponse.json(
+      return applyCors(req, NextResponse.json(
         { error: "Too many requests. Try again later." },
         { status: 429, headers: { "Retry-After": String(rl.retryAfter) } }
-      );
+      ));
     }
   }
 
@@ -196,10 +237,10 @@ export async function proxy(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
     const rl = rateLimit(`api:${ip}`, 120, 60_000);
     if (!rl.allowed) {
-      return NextResponse.json(
+      return applyCors(req, NextResponse.json(
         { error: "Too many requests. Try again later." },
         { status: 429, headers: { "Retry-After": String(rl.retryAfter) } }
-      );
+      ));
     }
   }
 
@@ -209,7 +250,7 @@ export async function proxy(req: NextRequest) {
   );
 
   if (isPublicPath || isPublicPrefix) {
-    return nextWithNonce(req, nonce);
+    return applyCors(req, nextWithNonce(req, nonce));
   }
 
   // Check session token from cookie
@@ -223,34 +264,34 @@ export async function proxy(req: NextRequest) {
     if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) {
       if (!isAdmin) {
         if (isApi) {
-          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+          return applyCors(req, NextResponse.json({ error: "Forbidden" }, { status: 403 }));
         }
-        return NextResponse.redirect(new URL("/", req.url));
+        return applyCors(req, NextResponse.redirect(new URL("/", req.url)));
       }
     }
     // Superadmin-only console
     if (pathname.startsWith("/admin/customers") || pathname.startsWith("/api/admin/customers")) {
       if (role !== "superadmin") {
         if (isApi) {
-          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+          return applyCors(req, NextResponse.json({ error: "Forbidden" }, { status: 403 }));
         }
-        return NextResponse.redirect(new URL("/admin/modules", req.url));
+        return applyCors(req, NextResponse.redirect(new URL("/admin/modules", req.url)));
       }
     }
-    return nextWithNonce(req, nonce);
+    return applyCors(req, nextWithNonce(req, nonce));
   }
 
   if (isApi) {
     if (isPublicApi(pathname)) {
-      return nextWithNonce(req, nonce);
+      return applyCors(req, nextWithNonce(req, nonce));
     }
     // API endpoints return JSON 401 instead of redirecting to the login page.
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return applyCors(req, NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
   }
 
   const loginUrl = new URL("/login", req.url);
   loginUrl.searchParams.set("callbackUrl", req.nextUrl.pathname + req.nextUrl.search);
-  return NextResponse.redirect(loginUrl);
+  return applyCors(req, NextResponse.redirect(loginUrl));
 }
 
 export const config = {
