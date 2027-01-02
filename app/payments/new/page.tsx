@@ -47,6 +47,7 @@ export default function NewPaymentPage() {
   const [loading, setLoading] = useState(false);
   const [contacts, setContacts] = useState<Array<{ id: string | number; name: string; address?: string | null; tax_id?: string | null }>>([]);
   const [status, setStatus] = useState<{ type: 'success' | 'error' | null, message: string }>({ type: null, message: '' });
+  const [saved, setSaved] = useState(false);
   const paymentId = useSyncExternalStore(subscribeLastPayment, getLastPaymentId, () => null);
 
   // URL Params for Linking
@@ -114,8 +115,17 @@ export default function NewPaymentPage() {
   const totalReceived = amountNum + vatAmount - whtAmount;
 
   const handleSave = async () => {
-    if (!formData.amount || !formData.contactId) {
-      setStatus({ type: 'error', message: 'กรุณากรอกข้อมูลให้ครบถ้วนครับ' });
+    const amountValue = Number(formData.amount);
+    if (!formData.contactId) {
+      setStatus({ type: 'error', message: 'กรุณาเลือกลูกค้าก่อนบันทึก' });
+      return;
+    }
+    if (!Number.isFinite(amountValue) || amountValue <= 0) {
+      setStatus({ type: 'error', message: 'ยอดชำระต้องมากกว่า 0 บาท' });
+      return;
+    }
+    if (totalReceived <= 0) {
+      setStatus({ type: 'error', message: 'ยอดรับสุทธิต้องมากกว่า 0 บาท' });
       return;
     }
 
@@ -140,9 +150,10 @@ export default function NewPaymentPage() {
         setLastPaymentId(newPaymentId);
       }
       clearDraft("core:payments:new");
-      setStatus({ type: 'success', message: 'บันทึกสำเร็จแล้วครับพี่! ระบบจัดการภาษีและสมุดรายวันให้เรียบร้อยแล้ว' });
+      setSaved(true);
+      setStatus({ type: 'success', message: 'บันทึกสำเร็จแล้ว ระบบจัดการภาษีและสมุดรายวันเรียบร้อยแล้ว' });
     } catch (err) {
-      setStatus({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+      setStatus({ type: 'error', message: err instanceof Error ? err.message : "ไม่สามารถบันทึกรับเงินได้ กรุณาลองใหม่อีกครั้ง" });
     } finally {
       setLoading(false);
     }
@@ -166,8 +177,8 @@ export default function NewPaymentPage() {
                 <Printer size={18} /> พิมพ์ใบเสร็จ
               </button>
             )}
-            <button onClick={handleSave} disabled={loading} className="h-11 px-6 bg-green-600 text-white font-bold rounded-xl flex items-center gap-2 shadow-lg">
-              {loading ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} บันทึกรายการ
+            <button onClick={handleSave} disabled={loading || saved} className="h-11 px-6 bg-green-600 text-white font-bold rounded-xl flex items-center gap-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed">
+              {loading ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />} {saved ? "บันทึกแล้ว" : "บันทึกรายการ"}
             </button>
           </div>
         </div>
@@ -195,7 +206,7 @@ export default function NewPaymentPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest text-green-600">ยอดเงิน (ก่อนภาษี)</label>
-                  <input type="number" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} className="w-full h-11 px-4 bg-green-50 border border-green-100 rounded-xl font-black text-green-700 text-lg" />
+                  <input type="number" min="0" step="0.01" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} className="w-full h-11 px-4 bg-green-50 border border-green-100 rounded-xl font-black text-green-700 text-lg" />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest">วันที่รับชำระ</label>

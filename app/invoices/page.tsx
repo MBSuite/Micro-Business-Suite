@@ -103,7 +103,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { s
                            <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest w-36">เลขที่เอกสาร</th>
                            <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest">ชื่อลูกค้า</th>
                            <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest w-32">วันที่ออก</th>
-                           <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right w-36">ยอดสุทธิ</th>
+                           <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right w-36">ยอดรวมทั้งสิ้น</th>
                            <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-center w-28">สถานะ</th>
                            <th className="px-6 py-4 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right w-32">จัดการ</th>
                         </tr>
@@ -123,7 +123,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { s
                                  </span>
                               </td>
                               <td className="px-6 py-4 text-right">
-                                 <span className="text-sm font-bold text-slate-900 tabular-nums">฿{Number(inv.net_amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                 <span className="text-sm font-bold text-slate-900 tabular-nums">฿{Number(inv.total_amount ?? inv.net_amount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                               </td>
                               <td className="px-6 py-4 text-center">
                                  <span className={cn(
