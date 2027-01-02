@@ -91,6 +91,18 @@ export async function createPayment(data: any) {
   if (!session?.user?.id) return { success: false, error: "กรุณาเข้าสู่ระบบก่อนบันทึก" };
   const companyId = await getUserCompanyId(session.user.id);
 
+  const amount = Number(data.amount);
+  const withholdingAmount = Number(data.withholdingAmount || 0);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, error: "ยอดชำระต้องมากกว่า 0 บาท" };
+  }
+  if (!Number.isFinite(withholdingAmount) || withholdingAmount < 0) {
+    return { success: false, error: "ยอดหัก ณ ที่จ่ายต้องไม่ติดลบ" };
+  }
+  if (!data.contactId) {
+    return { success: false, error: "กรุณาเลือกลูกค้า" };
+  }
+
   const pool = (await import("@/lib/db")).default;
   const client = await pool.connect();
   try {
@@ -105,7 +117,7 @@ export async function createPayment(data: any) {
          OR (table_name = 'invoices' AND column_name = 'is_service')
     `);
     if (Number(schemaRes.rows[0]?.count || 0) !== 11) {
-      return { success: false, error: "Payments schema is missing. Run database bootstrap first." };
+      return { success: false, error: "ไม่พบโครงสร้างข้อมูลการรับเงิน กรุณาติดต่อผู้ดูแลระบบ" };
     }
 
     await client.query("BEGIN");
@@ -121,12 +133,35 @@ export async function createPayment(data: any) {
         await client.query("ROLLBACK");
         return { success: false, error: "ไม่พบเอกสาร" };
       }
-      const invRes = await client.query("SELECT vat_amount, is_service FROM invoices WHERE id = $1 AND company_id = $2", [data.invoiceId, companyId]);
+      const invRes = await client.query(
+        "SELECT vat_amount, is_service, net_amount, total_amount, status FROM invoices WHERE id = $1 AND company_id = $2 FOR UPDATE",
+        [data.invoiceId, companyId]
+      );
       if (invRes.rows.length > 0) {
-        vatAmount = Number(invRes.rows[0].vat_amount || 0);
-        isService = invRes.rows[0].is_service === true;
+        const inv = invRes.rows[0];
+        if (String(inv.status || "").toLowerCase() === "paid") {
+          await client.query("ROLLBACK");
+          return { success: false, error: "ใบแจ้งหนี้นี้มีการรับเงินครบแล้ว" };
+        }
+        vatAmount = Number(inv.vat_amount || 0);
+        isService = inv.is_service === true;
+        const invoiceTotal = Number(inv.total_amount ?? (Number(inv.net_amount || 0) + vatAmount));
+        const netReceived = amount + vatAmount - withholdingAmount;
+        if (netReceived <= 0) {
+          await client.query("ROLLBACK");
+          return { success: false, error: "ยอดรับสุทธิต้องมากกว่า 0 บาท" };
+        }
+        if (netReceived + 0.01 < invoiceTotal) {
+          await client.query("ROLLBACK");
+          return { success: false, error: `ยอดรับยังไม่ครบยอดค้างชำระ ${invoiceTotal.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท` };
+        }
       }
-      await client.query("UPDATE invoices SET status = 'paid' WHERE id = $1 AND company_id = $2", [data.invoiceId, companyId]);
+    } else {
+      const netReceived = amount - withholdingAmount;
+      if (netReceived <= 0) {
+        await client.query("ROLLBACK");
+        return { success: false, error: "ยอดรับสุทธิต้องมากกว่า 0 บาท" };
+      }
     }
     
     const res = await client.query(
@@ -138,25 +173,29 @@ export async function createPayment(data: any) {
       [
         data.reference, 
         data.invoiceId || null, 
-        data.amount, 
+        amount, 
         data.date, 
         data.paymentMethod, 
         data.description || null,
         vatAmount,
-        Number(data.withholdingAmount || 0),
+        withholdingAmount,
         companyId,
       ]
     );
     const paymentId = res.rows[0].id;
+
+    if (data.invoiceId) {
+      await client.query("UPDATE invoices SET status = 'paid' WHERE id = $1 AND company_id = $2", [data.invoiceId, companyId]);
+    }
     
     const journalResult = await createReceiptJournalEntry(
       paymentId,
       data.reference,
       Number(data.contactId),
-      Number(data.amount),
+      amount,
       data.date,
       client,
-      Number(data.withholdingAmount || 0),
+      withholdingAmount,
       vatAmount,
       isService,
       companyId
@@ -174,7 +213,12 @@ export async function createPayment(data: any) {
   } catch (error: any) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("Payment Error:", error);
-    return { success: false, error: error.message };
+    const msg = String(error?.message || "");
+    const code = String(error?.code || "");
+    if (code === "23505" || msg.includes("payments_payment_no_key") || msg.toLowerCase().includes("duplicate key")) {
+      return { success: false, error: "ไม่สามารถบันทึกการรับเงินซ้ำได้ กรุณาตรวจสอบเลขที่อ้างอิงหรือรายการที่บันทึกไปแล้ว" };
+    }
+    return { success: false, error: "ไม่สามารถบันทึกรับเงินได้ กรุณาลองใหม่อีกครั้ง" };
   } finally {
     client.release();
   }

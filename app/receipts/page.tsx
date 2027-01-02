@@ -23,6 +23,8 @@ interface ReceiptRow {
   invoice_number?: string | null;
   invoice_id?: number | null;
   amount?: number | null;
+  vat_amount?: number | null;
+  wht_amount?: number | null;
 }
 
 export default function ReceiptsPage() {
@@ -134,7 +136,7 @@ export default function ReceiptsPage() {
                       ใบแจ้งหนี้อ้างอิง
                     </th>
                     <th className="px-6 py-4 text-right text-[10px] font-black uppercase tracking-widest text-slate-400">
-                      จำนวนเงิน
+                      ยอดรับสุทธิ
                     </th>
                     <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-slate-400">
                       สถานะ
@@ -175,7 +177,7 @@ export default function ReceiptsPage() {
                       </td>
                       <td className="px-6 py-4 text-right">
                         <span className="font-bold tabular-nums text-emerald-600">
-                          ฿{Number(receipt.amount).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                          ฿{(Number(receipt.amount || 0) + Number(receipt.vat_amount || 0) - Number(receipt.wht_amount || 0)).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
                         </span>
                       </td>
                       <td className="px-6 py-4">
