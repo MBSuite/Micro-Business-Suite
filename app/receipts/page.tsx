@@ -25,6 +25,7 @@ interface ReceiptRow {
   amount?: number | null;
   vat_amount?: number | null;
   wht_amount?: number | null;
+  status?: string | null;
 }
 
 export default function ReceiptsPage() {
@@ -181,10 +182,17 @@ export default function ReceiptsPage() {
                         </span>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-black text-emerald-700">
-                          <CheckCircle2 size={10} />
-                          ชำระแล้ว
-                        </span>
+                        {receipt.status === "voided" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-600">
+                            <AlertCircle size={10} />
+                            ยกเลิกแล้ว
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-black text-emerald-700">
+                            <CheckCircle2 size={10} />
+                            ชำระแล้ว
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right opacity-0 group-hover:opacity-100 transition-opacity">
                         <Link
